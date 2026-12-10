@@ -82,7 +82,7 @@ Holding before a touch drag lets an ordinary swipe scroll. Once a hold starts a 
 
 ## Next: the WebAssembly engine (`engine/`)
 
-The plan is to move sound generation from Web Audio nodes into one engine written in Rust, compiled to WebAssembly and run in an AudioWorklet. A spike in [`engine/`](../engine/) reproduces the Init synth voice: at 128 voices it rendered 16–20× faster than the node version, and its WebAssembly, native C and native Rust builds give bit-identical samples. The migration goes in stages, so the app keeps working throughout:
+The plan is to move sound generation from Web Audio nodes into one engine written in Rust, compiled to WebAssembly and run in an AudioWorklet. A spike in [`engine/`](../engine/) reproduces the Init synth voice: at 128 voices it rendered 9–20× faster than the node version, depending on the machine, and its WebAssembly, native C and native Rust builds give bit-identical samples. The migration goes in stages, so the app keeps working throughout:
 
 1. Rust instruments as AudioWorkletNodes inside today's mixer graph (a worklet node is an ordinary Web Audio node).
 2. Port the drum voices, the sampler and the insert effects one at a time.

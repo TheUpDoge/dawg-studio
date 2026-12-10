@@ -96,7 +96,7 @@ Songs save as `.dawg.json`: plain JSON with the song plus any loaded samples (ba
 
 ## Engine (experimental)
 
-[`engine/`](engine/) is the start of the next sound engine: Rust compiled to WebAssembly, running on the browser's audio thread, so one engine can serve the web app, phones and a future desktop app. A spike that reproduces the Init synth voice rendered 16–20× faster than today's Web Audio voices at 128 voices in headless Chrome, and its WebAssembly, native C and native Rust builds give bit-identical samples. With GitHub Pages on, its bench runs at `https://<your-user>.github.io/<repo>/engine/bench/`. The app doesn't use it yet; details and build steps are in [engine/README.md](engine/README.md).
+[`engine/`](engine/) is the start of the next sound engine: Rust compiled to WebAssembly, running on the browser's audio thread, so one engine can serve the web app, phones and a future desktop app. A spike that reproduces the Init synth voice rendered 9–20× faster than today's Web Audio voices at 128 voices, depending on the machine, and its WebAssembly, native C and native Rust builds give bit-identical samples. With GitHub Pages on, its bench runs at `https://<your-user>.github.io/<repo>/engine/bench/`. The app doesn't use it yet; details and build steps are in [engine/README.md](engine/README.md).
 
 ## Roadmap
 

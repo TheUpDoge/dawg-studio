@@ -34,6 +34,10 @@ than real time; 1× means it just keeps up when playing live.
   it from 6.9× to 9.7× at 32 voices and 1.4× to 1.7× at 128. The cost is the seven nodes per
   note, each processed separately. Building the nodes on the main thread took 10–110 ms of
   each run, so nearly all of it is the audio graph itself.
+- **Machines differ:** on a GitHub Actions runner (Playwright's Chromium) the same test gave 6.1×,
+  8.5× and 9.2× faster at 8, 32 and 128 voices. Web Audio ran faster there (2.3× real time at
+  128 voices) while the WebAssembly engine stayed near 21×. The Rust build of the engine, compiled
+  to WebAssembly in that job, rendered the same samples as the C build, bit for bit.
 - **Runs in sandboxed pages:** in a Claude artifact the worklet loads from an inline blob URL;
   `engine-worklet.js` ships beside the page for hosts that block that.
 
