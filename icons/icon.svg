@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>DAWG Studio</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2138"/>
+      <stop offset="1" stop-color="#120d19"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g>
+    <rect x="88" y="96" width="72" height="64" rx="14" fill="#ffc145"/>
+    <rect x="176" y="96" width="72" height="64" rx="14" fill="#2f2640"/>
+    <rect x="264" y="96" width="72" height="64" rx="14" fill="#ff3d8b"/>
+    <rect x="352" y="96" width="72" height="64" rx="14" fill="#2f2640"/>
+    <rect x="88" y="176" width="72" height="64" rx="14" fill="#2f2640"/>
+    <rect x="176" y="176" width="72" height="64" rx="14" fill="#ff7a3d"/>
+    <rect x="264" y="176" width="72" height="64" rx="14" fill="#2f2640"/>
+    <rect x="352" y="176" width="72" height="64" rx="14" fill="#8a5cff"/>
+    <rect x="88" y="256" width="72" height="64" rx="14" fill="#ffc145"/>
+    <rect x="176" y="256" width="72" height="64" rx="14" fill="#ff7a3d"/>
+    <rect x="264" y="256" width="72" height="64" rx="14" fill="#2f2640"/>
+    <rect x="352" y="256" width="72" height="64" rx="14" fill="#8a5cff"/>
+  </g>
+  <g fill="#ffffff" opacity=".22">
+    <rect x="96" y="104" width="56" height="10" rx="5"/>
+    <rect x="272" y="104" width="56" height="10" rx="5"/>
+    <rect x="184" y="184" width="56" height="10" rx="5"/>
+    <rect x="360" y="184" width="56" height="10" rx="5"/>
+    <rect x="96" y="264" width="56" height="10" rx="5"/>
+    <rect x="184" y="264" width="56" height="10" rx="5"/>
+    <rect x="360" y="264" width="56" height="10" rx="5"/>
+  </g>
+  <rect x="88" y="364" width="78" height="28" rx="6" fill="#ffc145"/>
+  <rect x="174" y="364" width="78" height="28" rx="6" fill="#ff7a3d"/>
+  <rect x="260" y="364" width="78" height="28" rx="6" fill="#ff3d8b"/>
+  <rect x="346" y="364" width="78" height="28" rx="6" fill="#8a5cff"/>
+</svg>
