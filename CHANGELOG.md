@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Experimental `engine/`: a Rust/WebAssembly synth engine spike and a bench page that compares it with today's Web Audio voices on your own device
+- CI builds the Rust engine to WebAssembly and checks that it renders the same samples, bit for bit, as the C and native builds
+
 ## 0.2.0: desktop polish
 
 - Piano roll: click selects, Ctrl/Shift-drag box-selects, drag moves or resizes the whole selection, and right-click or right-drag deletes

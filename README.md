@@ -76,6 +76,7 @@ src/
     99-boot.js      starts the app
 tools/build.mjs   builds index.html (zero dependencies)
 test/smoke_test.py  headless browser test
+engine/           experimental Rust/WebAssembly engine (see engine/README.md)
 ```
 
 ```sh
@@ -93,10 +94,16 @@ python test/smoke_test.py       # add --shots to save screenshots
 
 Songs save as `.dawg.json`: plain JSON with the song plus any loaded samples (base64). Open [`examples/neon-drive.dawg.json`](examples/neon-drive.dawg.json) from **☰ → Open project file** to load the demo. The format is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#project-format).
 
+## Engine (experimental)
+
+[`engine/`](engine/) is the start of the next sound engine: Rust compiled to WebAssembly, running on the browser's audio thread, so one engine can serve the web app, phones and a future desktop app. A spike that reproduces the Init synth voice rendered 9–20× faster than today's Web Audio voices at 128 voices, depending on the machine, and its WebAssembly, native C and native Rust builds give bit-identical samples. With GitHub Pages on, its bench runs at `https://<your-user>.github.io/<repo>/engine/bench/`. The app doesn't use it yet; details and build steps are in [engine/README.md](engine/README.md).
+
 ## Roadmap
 
 Ideas, roughly in order. Pull requests are welcome.
 
+- A Rust sound engine compiled to WebAssembly, ported one instrument at a time (the spike is in [`engine/`](engine/))
+- A desktop app with Tauri: installers, native open and save dialogs, MIDI on macOS
 - Automation lanes (filter sweeps, volume rides)
 - Filter, chorus and bitcrusher effects; routing an insert into another insert
 - Record audio into the sampler (in browsers that allow the microphone)

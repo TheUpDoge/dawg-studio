@@ -79,3 +79,14 @@ Holding before a touch drag lets an ordinary swipe scroll. Once a hold starts a 
 - **A synth preset:** add an entry to `SYNTH_PRESETS`. Any parameter you leave out uses the default.
 - **An instrument:** write `playThing(E, ch, p, vel, t, dur)` (use `voiceOut(E, ch)` for the output and `mkVoice(...)` to return it), then add `thing: { label, root: 60, play: playThing, params: [...] }` to `INST`. It shows up in **+ Channel**, with a generated editor.
 - **A mixer effect:** add nodes in `Engine.mkInsert()`, a field in the insert defaults (`INS_DEF` and `normalize()`), an update in `Engine.updIns()` and a knob in `renderMixer()`.
+
+## Next: the WebAssembly engine (`engine/`)
+
+The plan is to move sound generation from Web Audio nodes into one engine written in Rust, compiled to WebAssembly and run in an AudioWorklet. A spike in [`engine/`](../engine/) reproduces the Init synth voice: at 128 voices it rendered 9–20× faster than the node version, depending on the machine, and its WebAssembly, native C and native Rust builds give bit-identical samples. The migration goes in stages, so the app keeps working throughout:
+
+1. Rust instruments as AudioWorkletNodes inside today's mixer graph (a worklet node is an ordinary Web Audio node).
+2. Port the drum voices, the sampler and the insert effects one at a time.
+3. Move the sequencer and mixer into the engine; Web Audio becomes only the output, and export runs the same code in a Worker.
+4. Native audio for a desktop build, only if latency tests call for it.
+
+The rules the engine follows (C-style exports, no allocation on the audio thread, messages instead of shared memory, deterministic math) are in [engine/README.md](../engine/README.md).
