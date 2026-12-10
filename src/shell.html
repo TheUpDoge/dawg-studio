@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<!--
+DAWG Studio: an open-source, pattern-based music studio in one HTML file.
+Step-sequencer rack, piano roll, song playlist and mixer with effects, plus
+built-in drum machines, synths and a sampler. Runs on the Web Audio API with
+no build step to use it, no samples and no server.
+Source, issues and docs: https://github.com/TheUpDoge/dawg-studio
+
+MIT License
+
+Copyright (c) 2026 TheUpDoge and DAWG Studio contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Embedded fonts (Barlow Semi Condensed, Michroma, Share Tech Mono) are under the
+SIL Open Font License 1.1. MP3 export loads lamejs (LGPL) from a CDN on first use.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAWG Studio</title>
+<meta name="claude:search" content="A browser music studio for making beats and full songs: tap out drums on a step-sequencer rack, draw melodies in a piano roll, arrange pattern clips on a song playlist and balance it all on a mixer with reverb, delay and sidechain pump. Built-in drum machines, synths and a sampler, MIDI keyboard input, and MP3 and WAV export. Dark retro-hardware look with glowing step keys, colour-coded clips and LCD readouts. A pattern-based DAW, groovebox and drum machine.">
+<meta name="description" content="DAWG Studio: an open-source pattern-based music studio (DAW) that runs in your browser.">
+<meta name="theme-color" content="#18131f">
+<!--HEAD-->
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div id="app">
+<header id="top">
+  <div class="brand" aria-label="DAWG Studio"><span class="logo">DAWG</span><span class="stripe" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+  <button id="btnPlay" class="btn play" aria-label="Play" title="Play / stop (Space)"></button>
+  <div class="seg" id="modeSeg" role="group" aria-label="Play mode">
+    <button data-mode="pat" title="Loop the selected pattern"><span class="only-lg">Pattern</span><span class="only-sm">Pat</span></button>
+    <button data-mode="song" title="Play the song arrangement">Song</button>
+  </div>
+  <label class="lcd" id="bpmBox" title="Tempo"><span>BPM</span><input id="bpm" type="number" inputmode="numeric" min="40" max="260" step="1" aria-label="Tempo in beats per minute"></label>
+  <div class="hr">
+    <button id="btnFull" class="btn icon only-lg" aria-label="Full screen" title="Full screen"></button>
+    <button id="btnMenu" class="btn icon" aria-label="Menu" title="Menu"></button>
+  </div>
+  <div class="rb" aria-hidden="true"></div>
+  <div class="hx">
+    <div class="lcd" id="timeDisp" title="Bar . beat . step">001.1.1</div>
+    <canvas id="scope" aria-hidden="true"></canvas>
+    <button id="btnMetro" class="btn icon" aria-label="Metronome" title="Metronome"></button>
+    <button id="btnRec" class="btn icon rec" aria-label="Record notes into the pattern" title="Record notes into the pattern"></button>
+    <button id="btnUndo" class="btn icon" aria-label="Undo" title="Undo (Ctrl+Z)"></button>
+    <button id="btnRedo" class="btn icon only-lg" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"></button>
+  </div>
+</header>
+<nav id="tabs" aria-label="Views">
+  <button class="tab" data-view="rack" title="Channel rack (F6)">Rack</button>
+  <button class="tab" data-view="piano" title="Piano roll (F7)"><span class="only-lg">Piano roll</span><span class="only-sm">Piano</span></button>
+  <button class="tab" data-view="song" title="Song playlist (F5)">Song</button>
+  <button class="tab" data-view="mixer" title="Mixer (F9)">Mixer</button>
+  <div class="patsel">
+    <button class="btn icon sm" id="patPrev" aria-label="Previous pattern" title="Previous pattern">&#8249;</button>
+    <button class="btn pat" id="patName" title="Patterns"><i class="dot"></i><span></span></button>
+    <button class="btn icon sm" id="patNext" aria-label="Next pattern" title="Next pattern">&#8250;</button>
+  </div>
+</nav>
+<main>
+  <section class="view" id="v-rack" aria-label="Channel rack">
+    <div class="bar">
+      <span class="lab">Bars</span>
+      <div class="seg" id="lenSeg" role="group" aria-label="Pattern length in bars"></div>
+      <div id="swingSlot" class="inline-knob"></div>
+      <span class="grow"></span>
+      <button class="btn" id="rackAdd">+ Channel</button>
+      <button class="btn" id="rackClear">Clear</button>
+    </div>
+    <div class="scroller" id="rackScroll"><div class="rack" id="rack"></div></div>
+  </section>
+  <section class="view" id="v-piano" aria-label="Piano roll">
+    <div class="bar">
+      <select id="prCh" aria-label="Channel to edit"></select>
+      <label class="lab">Snap
+        <select id="prSnap" aria-label="Snap">
+          <option value="0.5">1/32</option><option value="1">1/16</option><option value="2">1/8</option><option value="4">1/4</option><option value="16">Bar</option>
+        </select>
+      </label>
+      <button class="btn icon" id="prOut" aria-label="Zoom out" title="Zoom out (Ctrl+wheel)">&minus;</button>
+      <button class="btn icon" id="prIn" aria-label="Zoom in" title="Zoom in (Ctrl+wheel)">+</button>
+      <span class="hint grow" id="prHint"></span>
+      <button class="btn" id="prClear">Clear</button>
+    </div>
+    <div class="scroller cvs" id="prScroll"></div>
+  </section>
+  <section class="view" id="v-song" aria-label="Song playlist">
+    <div class="bar">
+      <button class="btn pat" id="songBrush" title="Pattern to place"><i class="dot"></i><span></span></button>
+      <button class="btn icon" id="songOut" aria-label="Zoom out" title="Zoom out (Ctrl+wheel)">&minus;</button>
+      <button class="btn icon" id="songIn" aria-label="Zoom in" title="Zoom in (Ctrl+wheel)">+</button>
+      <button class="btn" id="songTrack">+ Track</button>
+      <span class="hint grow" id="songHint"></span>
+    </div>
+    <div class="scroller cvs" id="songScroll"></div>
+  </section>
+  <section class="view" id="v-mixer" aria-label="Mixer">
+    <div class="scroller" id="mixScroll"><div id="mix"></div></div>
+  </section>
+</main>
+</div>
+<div id="sheetWrap" aria-hidden="true">
+  <div class="backdrop" id="sheetBack"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head"><b id="sheetTitle"></b><button class="btn icon" id="sheetClose" aria-label="Close">&#10005;</button></div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="tip" aria-hidden="true"></div>
+<input type="file" id="fileOpen" class="vh" accept=".json,application/json" tabindex="-1" aria-hidden="true">
+<input type="file" id="fileSample" class="vh" accept="audio/*" tabindex="-1" aria-hidden="true">
+<script>
+(() => {
+/*__JS__*/
+})();
+</script>
+</body>
+</html>
