@@ -1,10 +1,18 @@
-# DAWG engine (experimental)
+# DAWG engine
 
-The start of DAWG Studio's next sound engine: **Rust compiled to WebAssembly, running on
-the browser's audio thread**. One engine can then serve the web app, phones and a future
-desktop app (Tauri), with the same sound everywhere. The app does not use it yet.
+DAWG Studio's next sound engine: **Rust compiled to WebAssembly, running on the browser's
+audio thread**. One engine can then serve the web app, phones and a future desktop app
+(Tauri), with the same sound everywhere.
 
-This folder holds the spike that tested the idea. It renders DAWG's **Init synth voice**
+- **[`core/`](core/): the engine the app uses.** Step 1 is done: the DAWG synth, matched to
+  Chrome's Web Audio and sample-accurate. A synth channel plays on it when its editor's
+  "WASM engine (beta)" switch is on. Results, design and build steps are in
+  [core/README.md](core/README.md).
+- **Everything else here is the spike** that tested the idea first, kept with its bench.
+
+## The spike
+
+This part of the folder holds the spike that tested the idea. It renders DAWG's **Init synth voice**
 (saw + square detuned 8 cents, key-tracked lowpass with a filter envelope, ADSR) in two
 engines and compares them:
 
