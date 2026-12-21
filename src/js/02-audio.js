@@ -404,11 +404,16 @@ class Engine {
     }
   }
   curve(a, norm) { const key = a + (norm ? 'n' : 'c'); let c = this.curves.get(key); if (!c) { c = driveCurve(a, norm); this.curves.set(key, c); } return c; }
+  // The values are set directly, not with setValueAtTime(f, t): Chrome starts an oscillator
+  // whose frequency is scheduled for its start time at the wrong phase, and a frame late,
+  // whenever that time falls inside a 128-frame render quantum (measured; see
+  // engine/core/calibration). Chrome clamps the frequency to Nyquist before applying the
+  // detune either way; clamping here only avoids its console warning.
   mkOsc(type, f, t, det) {
-    const o = this.ctx.createOscillator();
+    const o = this.ctx.createOscillator(), ny = this.ctx.sampleRate / 2;
     if (this.waves[type]) o.setPeriodicWave(this.waves[type]); else o.type = type === 'saw' ? 'sawtooth' : type;
-    o.frequency.setValueAtTime(f, t);
-    if (det) o.detune.setValueAtTime(det, t);
+    o.frequency.value = f > ny ? ny : f;
+    if (det) o.detune.value = det;
     return o;
   }
   mkInsert() {
