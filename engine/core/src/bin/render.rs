@@ -8,7 +8,8 @@
 //!   per set:   u32 slot, 19 x f64
 //!   per event: u32 kind (0 on, 1 off, 2 kill), f64 t (seconds), i32 id, f32 pitch,
 //!              f32 vel, f64 dur (seconds, < 0 held), i32 slot
-//! out.f32: frames x f32. Events are handed over the way the worklet hands them over.
+//! out.f32: frames x f32. Events are handed over the way the worklet (src/worklet/core.js)
+//! hands them over.
 use dawg_core::synth::PARAM_COUNT;
 use dawg_core::Engine;
 
@@ -72,8 +73,9 @@ fn main() {
     let t0 = std::time::Instant::now();
     while f0 < frames {
         let n = block.min(frames - f0);
-        let horizon = (f0 + n + 1) as f64 / sr as f64;
-        while next < evs.len() && evs[next].1 < horizon {
+        // the worklet's rule (src/worklet/core.js): an event is handed over in the quantum
+        // that holds its frame, ceil(t * sr - 1e-6), or at once if that frame has passed
+        while next < evs.len() && ((evs[next].1 * sr as f64 - 1e-6).ceil() as i64) < (f0 + n) as i64 {
             let (k, t, id, p, v, d, s) = evs[next];
             let ok = match k {
                 0 => e.note_on(h, t, id, p, v, d, s),

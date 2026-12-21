@@ -15,7 +15,7 @@ fn preset(over: &[(usize, f64)]) -> [f64; PARAM_COUNT] {
 }
 
 /// Render through the public API the way the worklet does: before each block, hand over
-/// the events that start before its end (+1 frame), then process the block.
+/// the events whose frame, ceil(t * sr - 1e-6), falls before its end, then process it.
 fn render(sr: f32, sets: &[[f64; PARAM_COUNT]], evs: &[Ev], frames: usize, mut block: impl FnMut() -> usize) -> Vec<f32> {
     let mut e = Engine::boxed();
     assert_eq!(e.init(sr), 0);
@@ -29,8 +29,7 @@ fn render(sr: f32, sets: &[[f64; PARAM_COUNT]], evs: &[Ev], frames: usize, mut b
     let (mut out, mut f0, mut next) = (vec![0f32; frames], 0usize, 0usize);
     while f0 < frames {
         let n = block().clamp(1, 1024).min(frames - f0);
-        let horizon = (f0 + n + 1) as f64 / sr as f64;
-        while next < evs.len() && evs[next].1 < horizon {
+        while next < evs.len() && ((evs[next].1 * sr as f64 - 1e-6).ceil() as i64) < (f0 + n) as i64 {
             let (k, t, id, p, v, d, s) = evs[next];
             let r = match k {
                 0 => e.note_on(h, t, id, p, v, d, s),

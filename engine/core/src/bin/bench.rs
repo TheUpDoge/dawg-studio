@@ -41,8 +41,7 @@ fn run(sr: f32, params: [f64; PARAM_COUNT], voices: usize, secs: f64) -> (f64, u
     let start = Instant::now();
     while f0 < frames {
         let n = 128.min(frames - f0);
-        let horizon = (f0 + n + 1) as f64 / sr as f64;
-        while next < evs.len() && evs[next].0 < horizon {
+        while next < evs.len() && ((evs[next].0 * sr as f64 - 1e-6).ceil() as i64) < (f0 + n) as i64 {
             let (t, p) = evs[next];
             if e.note_on(h, t, next as i32, p, 0.8, note, 0) == -3 {
                 break;

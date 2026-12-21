@@ -14,7 +14,7 @@
 //! curves are evaluated at exact frame times from t, so nothing depends on block sizes.
 
 use crate::tables::{Tables, SINE};
-use libm::{ceil, exp, floor, pow, powf};
+use libm::{ceil, exp, exp2f, floor, pow};
 
 pub const PARAM_COUNT: usize = 19;
 pub const PARAM_SLOTS: usize = 64;
@@ -492,14 +492,19 @@ pub fn mtof(m: f64) -> f64 {
 }
 
 pub fn make_osc(tb: &Tables, wave: u8, freq: f32, detune: f32, gain: f32) -> Osc {
-    // Chrome: frequency * powf(2, detune / 1200), clamped to [0, nyquist], then a float step.
-    let scale = powf(2.0, detune / 1200.0);
-    let mut f = freq * scale;
+    // Chrome's OscillatorHandler::ProcessKRate: the frequency param's value is clamped to its
+    // nominal range [-nyquist, nyquist] first, then multiplied in float by
+    // exp2f(detune / 1200), clamped again, and turned into a float phase step. (Measured: a
+    // 30 kHz oscillator detuned -1200 cents plays at 12 kHz at 48 kHz, not 15 kHz.) DAWG never
+    // asks for a negative frequency, so below zero the engine plays nothing.
+    let ny = tb.nyquist;
+    let mut f = if freq > ny { ny } else { freq };
+    f *= exp2f(detune / 1200.0);
     if !(f >= 0.0) {
         f = 0.0;
     }
-    if f > tb.nyquist {
-        f = tb.nyquist;
+    if f > ny {
+        f = ny;
     }
     let (hi, lo, fade) = tb.select(f);
     Osc { v: 0.0, incr: f * tb.rate_scale, fade, gain, hi, lo, wave }

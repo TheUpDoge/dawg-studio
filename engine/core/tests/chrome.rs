@@ -152,3 +152,18 @@ fn the_filter_tangent_is_exact_to_1e_12() {
     assert!(worst < 1e-12, "tan_nd relative error {worst:.2e}");
     println!("filter tangent: worst relative error {worst:.2e}");
 }
+
+#[test]
+fn frequency_is_clamped_to_nyquist_before_detune() {
+    // Measured in Chrome 158 at 48 kHz: frequency 30000 with detune -1200 plays at 12000 Hz
+    // (the frequency param is clamped to 24000 first), and 20000 detuned +1200 is clamped
+    // to Nyquist, where the wavetable holds no partials and the oscillator is silent.
+    let e = engine(48000);
+    let t = &e.tables;
+    let o = make_osc(t, 3, 30000.0, -1200.0, 1.0);
+    assert_eq!(o.incr, 12000.0f32 * t.rate_scale);
+    let mut o = make_osc(t, 3, 20000.0, 1200.0, 1.0);
+    assert_eq!(o.incr, 24000.0f32 * t.rate_scale);
+    let peak = (0..4800).map(|_| o.tick(t, t.n as f64).abs()).fold(0.0f32, f32::max);
+    assert!(peak < 1e-6, "an oscillator at Nyquist must be silent, peak {peak}");
+}
