@@ -58,3 +58,39 @@ jobs:
           ls -l engine/bench/dsp.wasm engine/rust/target/wasm32-unknown-unknown/release/dawg_engine.wasm
       - name: Benchmark, bit-exactness and the Rust WebAssembly build
         run: python3 engine/test/run_bench.py --rust-wasm engine/rust/target/wasm32-unknown-unknown/release/dawg_engine.wasm
+
+  core:
+    name: Core engine (Rust tests, WebAssembly build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine/core
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain and its WebAssembly target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup show
+          rustc --version
+      - name: Native tests (Chrome's math, timing, robustness)
+        run: cargo test --release
+      - name: CPU benchmark
+        run: cargo run --release --bin bench
+      - name: Build the WebAssembly
+        run: cargo build --release --lib --target wasm32-unknown-unknown
+      - name: Show the build (size, SHA-256, base64)
+        run: |
+          W=target/wasm32-unknown-unknown/release/dawg_core.wasm
+          ls -l "$W"
+          sha256sum "$W"
+          echo "::group::dawg_core.wasm as base64"
+          base64 -w0 "$W"; echo
+          echo "::endgroup::"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dawg_core.wasm
+          path: engine/core/target/wasm32-unknown-unknown/release/dawg_core.wasm
+      - name: The committed wasm/dawg_core.wasm is this source's build
+        run: |
+          if [ ! -f wasm/dawg_core.wasm ]; then echo "::warning::no committed build yet"; exit 0; fi
+          cmp target/wasm32-unknown-unknown/release/dawg_core.wasm wasm/dawg_core.wasm
