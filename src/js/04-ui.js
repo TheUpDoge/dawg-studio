@@ -306,6 +306,17 @@ function rackPlayhead(col) {
 }
 
 /* ---------- channel editor ---------- */
+// The WASM engine line in a synth channel's editor.
+function coreLine(ch) {
+  if (!coreWanted(ch)) return 'Off: plays on Web Audio.';
+  if (!E) return 'On: the WASM engine starts with the audio.';
+  const st = E.core.status(ch);
+  if (st === 'wasm') return 'On: plays on the WASM engine.';
+  if (st === 'full') return 'The WASM engine is full (16 synth channels): plays on Web Audio.';
+  if (st === 'failed') return 'Not available in this browser' + (E.core.why ? ' (' + E.core.why + ')' : '') + ': plays on Web Audio.';
+  return 'Starting the WASM engine…';
+}
+function onCoreState() { const el = $('#coreLine'), ch = el && chById(el.dataset.ch); if (ch) el.textContent = coreLine(ch); }
 const OPT_LABEL = { saw: 'Saw', square: 'Square', triangle: 'Triangle', sine: 'Sine', pulse25: 'Pulse 25%', pulse12: 'Pulse 12%', off: 'Off', lowpass: 'Low-pass', highpass: 'High-pass', bandpass: 'Band-pass', oneshot: 'One-shot', gate: 'Gate', on: 'On' };
 function openChannel(ch) {
   selectChannel(ch.id);
@@ -339,6 +350,11 @@ function openChannel(ch) {
     const pre = h('select', { id: 'chPreset', 'aria-label': 'Preset', value: ch.preset && SYNTH_PRESETS[ch.preset] ? ch.preset : '' }, h('option', { value: '', text: 'Custom' }), Object.keys(SYNTH_PRESETS).map(n => h('option', { value: n, text: n })));
     pre.onchange = () => { if (!pre.value) return; pushUndo(); Object.assign(ch.params, defParams('synth'), SYNTH_PRESETS[pre.value]); ch.preset = pre.value; markDirty(); openChannel(ch); blip(ch, ch.root, 0.5); };
     body.append(field('Preset', pre));
+    const line = h('span', { class: 'note grow', id: 'coreLine', text: coreLine(ch) });
+    line.dataset.ch = ch.id;
+    body.append(h('div', { class: 'row' },
+      toggle('WASM engine (beta)', ch.engine === 'wasm', v => { pushUndo(); ch.engine = v ? 'wasm' : 'webaudio'; if (E) E.core.sync(P.channels); line.textContent = coreLine(ch); markDirty(); }),
+      line));
   }
   if (ch.type === 'sampler') {
     const s = SAMPLES.get(ch.sample);

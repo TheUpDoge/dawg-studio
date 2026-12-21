@@ -369,6 +369,7 @@ class Engine {
     this.noise = makeNoise(ctx);
     this.metal = makeMetal(ctx);
     this.waves = { pulse25: pulseWave(ctx, 0.25), pulse12: pulseWave(ctx, 0.125) };
+    this.core = new CoreHost(this); // synth channels switched to the WASM engine
     const c = ctx;
     // master: fader -> glue compressor -> limiter
     this.mIn = c.createGain(); this.mFader = c.createGain();
@@ -435,6 +436,7 @@ class Engine {
     const ids = new Set(P.channels.map(c => c.id));
     for (const [id, n] of this.chN) if (!ids.has(id)) { try { n.g.disconnect(); n.p.disconnect(); } catch (e) {} this.chN.delete(id); }
     for (const ch of P.channels) { this.chIn(ch); this.updCh(ch); }
+    this.core.sync(P.channels);
   }
   updIns(i) {
     const m = this.P.mixer[i], n = this.ins[i]; if (!m || !n) return;
@@ -504,6 +506,7 @@ class Engine {
   allOff() {
     const t = this.ctx.currentTime;
     for (const v of Array.from(this.voices)) v.kill(t);
+    this.core.stopAll(t);
     for (let i = 1; i < this.ins.length; i++) { const n = this.ins[i]; if (!n) continue; n.duck.gain.cancelScheduledValues(t); n.duck.gain.setTargetAtTime(1, t, 0.02); }
   }
   click(t, accent) {
@@ -534,11 +537,19 @@ function activeAt(P, mode, patId, g) {
 function triggerNote(E, ch, p, v, t, dur) {
   const def = INST[ch.type]; if (!def) return null;
   let voice = null;
-  try { voice = def.play(E, ch, p, v, t, dur); } catch (e) { console.warn('voice failed', e); }
+  try {
+    voice = E.core ? E.core.play(ch, p, v, t, dur) : undefined;
+    if (voice === undefined) voice = def.play(E, ch, p, v, t, dur);
+  } catch (e) { console.warn('voice failed', e); }
   if (ch.sc) E.duck(t);
   return voice;
 }
 function scheduleStep(E, P, mode, patId, g, t, sd, skip) {
+  forEachNote(P, mode, patId, g, t, sd, skip, (ch, p, v, tt, dur) => triggerNote(E, ch, p, v, tt, dur));
+}
+// Every note that starts in step g, with its exact time and length: the one place timing
+// is worked out, for live playback, export, and the WASM engine's export preload alike.
+function forEachNote(P, mode, patId, g, t, sd, skip, fn) {
   const act = activeAt(P, mode, patId, g);
   if (!act.length) return;
   const sw = (P.swing || 0) * 0.5 * sd, anySolo = P.channels.some(c => c.solo);
@@ -550,7 +561,7 @@ function scheduleStep(E, P, mode, patId, g, t, sd, skip) {
       if (skip && skip.has(n)) { skip.delete(n); continue; }
       let tt = t + (n.s - ls) * sd;
       if ((Math.floor(n.s + 1e-6) & 1) === 1) tt += sw; // swing pushes the off-beat 16ths
-      triggerNote(E, ch, n.p, n.v, tt, Math.max(0.25, n.l) * sd);
+      fn(ch, n.p, n.v, tt, Math.max(0.25, n.l) * sd);
     }
   }
 }
@@ -566,6 +577,7 @@ async function renderOffline(P, mode, patId, onProgress) {
   const oc = new C(2, Math.ceil((lead + steps * sd + tail) * sr), sr);
   const E2 = new Engine(oc, false);
   E2.sync(P);
+  await E2.core.preload(P, fn => { for (let g = 0; g < steps; g++) forEachNote(P, mode, patId, g, lead + g * sd, sd, null, fn); });
   const CH = 16, chunks = Math.ceil(steps / CH);
   const sched = k => { const a = k * CH, b = Math.min(steps, a + CH); for (let g = a; g < b; g++) scheduleStep(E2, P, mode, patId, g, lead + g * sd, sd); };
   sched(0);

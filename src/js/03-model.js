@@ -16,7 +16,8 @@ function newChannel(type, o = {}) {
     id: uid(), name: o.name || d.label, type, color: o.color || COLORS[colorIdx++ % COLORS.length],
     vol: o.vol != null ? o.vol : 0.8, pan: 0, mute: false, solo: false, mixer: o.mixer || 0,
     root: o.root != null ? o.root : d.root, sc: o.sc != null ? o.sc : !!d.sc, choke: d.choke || 0,
-    preset: o.preset || null, sample: o.sample || null, params: defParams(type)
+    preset: o.preset || null, sample: o.sample || null, params: defParams(type),
+    engine: type === 'synth' && o.engine === 'wasm' ? 'wasm' : 'webaudio' // which engine plays it (WASM: synths, beta)
   };
   if (o.preset && SYNTH_PRESETS[o.preset]) Object.assign(ch.params, SYNTH_PRESETS[o.preset]);
   if (o.params) Object.assign(ch.params, o.params);
@@ -125,6 +126,7 @@ function normalize(P) {
     for (const p of d.params) { if (p.type === 'select') { if (p.options.includes(src[p.k])) pp[p.k] = src[p.k]; } else pp[p.k] = num(src[p.k], p.def, p.min, p.max); }
     c.params = pp;
     c.sample = c.type === 'sampler' ? (typeof c.sample === 'string' && c.sample ? c.sample.slice(0, 60) : 'builtin:stab') : null;
+    c.engine = c.type === 'synth' && c.engine === 'wasm' ? 'wasm' : 'webaudio'; // 0.2 files have none: Web Audio
   }
   P.patterns = (Array.isArray(P.patterns) ? P.patterns : []).filter(p => p && typeof p === 'object');
   if (!P.patterns.length) P.patterns.push({ id: uid(), name: 'Pattern 1', len: 16, color: COLORS[0], notes: {} });

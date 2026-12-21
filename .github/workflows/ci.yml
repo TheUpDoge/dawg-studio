@@ -60,7 +60,7 @@ jobs:
         run: python3 engine/test/run_bench.py --rust-wasm engine/rust/target/wasm32-unknown-unknown/release/dawg_engine.wasm
 
   core:
-    name: Core engine (Rust tests, WebAssembly build)
+    name: Core engine (Rust tests, WebAssembly build, browser gate)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -91,6 +91,17 @@ jobs:
           name: dawg_core.wasm
           path: engine/core/target/wasm32-unknown-unknown/release/dawg_core.wasm
       - name: The committed wasm/dawg_core.wasm is this source's build
+        run: cmp target/wasm32-unknown-unknown/release/dawg_core.wasm wasm/dawg_core.wasm
+      - name: Build the native render tool
+        run: cargo build --release --bins
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright and Chromium
+        working-directory: .
         run: |
-          if [ ! -f wasm/dawg_core.wasm ]; then echo "::warning::no committed build yet"; exit 0; fi
-          cmp target/wasm32-unknown-unknown/release/dawg_core.wasm wasm/dawg_core.wasm
+          pip install playwright numpy
+          python -m playwright install --with-deps chromium
+      - name: The engine in the app (A/B against the Web Audio synth, bit-exact against native)
+        working-directory: .
+        run: python test/engine_test.py

@@ -1,7 +1,7 @@
 /* =====================================================================
    TRANSPORT, LIVE PLAYING, UNDO, KEYS AND STARTUP
    ===================================================================== */
-const Seq = { playing: false, g: 0, nextTime: 0, queue: [], cur: -1, curT: 0, curMode: 'pat', songStart: 0, skip: new Set() };
+const Seq = { playing: false, waiting: false, g: 0, nextTime: 0, queue: [], cur: -1, curT: 0, curMode: 'pat', songStart: 0, skip: new Set() };
 const LIVE = new Map(), REC = new Map();
 let ticker = null, tickTimer = 0;
 
@@ -13,6 +13,7 @@ function ensureAudio() {
     try { AC = new C({ latencyHint: 'interactive' }); } catch (e) { AC = new C(); }
     E = new Engine(AC, true);
     E.sync(P);
+    E.core.start(); // the WASM engine starts now, before anything plays (beta, synth channels)
   }
   if (AC.state === 'suspended') { const r = AC.resume(); if (r && r.catch) r.catch(() => {}); }
   return AC;
@@ -52,6 +53,12 @@ function tick() {
 }
 function play() {
   if (!ensureAudio() || Seq.playing) return;
+  // Channels on the WASM engine: wait the moment it takes to start (once per session), so
+  // the first notes are not played by Web Audio instead.
+  if (E.core.state === 'loading' && P.channels.some(coreWanted)) {
+    if (!Seq.waiting) { Seq.waiting = true; E.core.started.then(() => { if (Seq.waiting) { Seq.waiting = false; play(); } }); }
+    return;
+  }
   if (UI.mode === 'song' && !P.song.clips.length) { UI.mode = 'pat'; renderTransport(); toast('The song has no clips yet, so the pattern plays'); }
   Seq.playing = true; Seq.queue.length = 0; Seq.skip.clear();
   Seq.g = UI.mode === 'song' ? Math.min(Seq.songStart, songEndStep(P) - 1) : 0;
@@ -60,6 +67,7 @@ function play() {
   tick(); startTimers(); updatePlayBtn();
 }
 function stop() {
+  Seq.waiting = false;
   if (!Seq.playing) return;
   Seq.playing = false; stopTimers(); Seq.queue.length = 0; Seq.cur = -1;
   if (E) E.allOff();
@@ -67,7 +75,7 @@ function stop() {
   UI.timeTxt = ''; $('#timeDisp').textContent = '001.1.1';
   rackPlayhead(-1); prView.req(); songView.req();
 }
-const togglePlay = () => (Seq.playing ? stop() : play());
+const togglePlay = () => (Seq.playing || Seq.waiting ? stop() : play());
 function setMode(m) {
   if (UI.mode === m) return;
   UI.mode = m; renderTransport();
@@ -439,5 +447,8 @@ function start(hot) {
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { prView.req(); songView.req(); });
   if (!ok) setTimeout(() => { if (!Seq.playing) toast('Press play to hear the demo song, Neon Drive', null, 4500); }, 700);
   // a small handle for tests, scripts and mods
-  window.DAWG = { version: VERSION, get project() { return P; }, get ui() { return UI; }, renderOffline: (mode, patId, onProgress) => renderOffline(P, mode || 'song', patId || UI.pat, onProgress), play, stop, encodeWav, zipStore, midiMessage: bytes => onMidi({ data: bytes }), selectedNotes: () => PR.sel.size };
+  window.DAWG = { version: VERSION, get project() { return P; }, get ui() { return UI; }, renderOffline: (mode, patId, onProgress) => renderOffline(P, mode || 'song', patId || UI.pat, onProgress), play, stop, encodeWav, zipStore, midiMessage: bytes => onMidi({ data: bytes }), selectedNotes: () => PR.sel.size,
+    core: { state: () => (E ? E.core.state : 'off'), why: () => (E ? E.core.why : ''), stats: () => (E ? E.core.stats() : Promise.resolve(null)), status: ch => (E ? E.core.status(ch) : 'off'), sync: () => E && E.core.sync(P.channels) },
+    // for test/engine_test.py
+    lib: { normalize, blankProject, forEachNote, songEndStep, Engine, triggerNote, coreNode, coreParams, coreLoad } };
 }
