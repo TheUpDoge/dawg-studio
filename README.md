@@ -73,10 +73,13 @@ src/
     06-io.js        autosave, project files, export (WAV/ZIP/MP3)
     07-main.js      transport, live notes, recording, undo, keys, startup
     08-extras.js    MIDI input, full screen, install-as-app, offline support
+    09-core.js      the WASM engine (beta): synth channels on engine/core
     99-boot.js      starts the app
+  worklet/core.js   the AudioWorklet that runs the WASM engine
 tools/build.mjs   builds index.html (zero dependencies)
-test/smoke_test.py  headless browser test
-engine/           experimental Rust/WebAssembly engine (see engine/README.md)
+test/smoke_test.py   headless browser test
+test/engine_test.py  WASM engine test: A/B against Web Audio, bit-exact against native
+engine/           the Rust/WebAssembly engine (engine/core) and its spike (see engine/README.md)
 ```
 
 ```sh
@@ -86,6 +89,7 @@ node tools/build.mjs --artifact # dist/artifact.html: a build without the manife
 
 pip install playwright && python -m playwright install chromium
 python test/smoke_test.py       # add --shots to save screenshots
+pip install numpy && python test/engine_test.py   # the WASM engine; bit-exact check needs engine/core built
 ```
 
 `index.html` is committed on purpose so GitHub Pages can serve it as is. Rebuild it after every source change; CI fails if you forget. For how the audio engine, sequencer and editors fit together, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -94,15 +98,15 @@ python test/smoke_test.py       # add --shots to save screenshots
 
 Songs save as `.dawg.json`: plain JSON with the song plus any loaded samples (base64). Open [`examples/neon-drive.dawg.json`](examples/neon-drive.dawg.json) from **☰ → Open project file** to load the demo. The format is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#project-format).
 
-## Engine (experimental)
+## Engine (beta)
 
-[`engine/`](engine/) is the start of the next sound engine: Rust compiled to WebAssembly, running on the browser's audio thread, so one engine can serve the web app, phones and a future desktop app. A spike that reproduces the Init synth voice rendered 9–20× faster than today's Web Audio voices at 128 voices, depending on the machine, and its WebAssembly, native C and native Rust builds give bit-identical samples. With GitHub Pages on, its bench runs at `https://<your-user>.github.io/<repo>/engine/bench/`. The app doesn't use it yet; details and build steps are in [engine/README.md](engine/README.md).
+[`engine/core`](engine/core/) is the next sound engine: Rust compiled to WebAssembly, running on the browser's audio thread, so one engine can serve the web app, phones and a future desktop app. Synth channels can use it now: turn on **WASM engine (beta)** in a synth channel's editor. It sounds the same as the Web Audio synth (an export of the demo song matches it to -80 dB, with every note on the same sample), its WebAssembly renders bit for bit like its native build, and at 128 voices it needs about 8–12× less CPU than Web Audio. Drums and the sampler still play on Web Audio. Details, numbers and build steps are in [engine/core/README.md](engine/core/README.md); the spike that came first is in [engine/README.md](engine/README.md).
 
 ## Roadmap
 
 Ideas, roughly in order. Pull requests are welcome.
 
-- A Rust sound engine compiled to WebAssembly, ported one instrument at a time (the spike is in [`engine/`](engine/))
+- A Rust sound engine compiled to WebAssembly, ported one instrument at a time: the synth is done ([`engine/core`](engine/core/)); drums, the sampler and effects are next
 - A desktop app with Tauri: installers, native open and save dialogs, MIDI on macOS
 - Automation lanes (filter sweeps, volume rides)
 - Filter, chorus and bitcrusher effects; routing an insert into another insert

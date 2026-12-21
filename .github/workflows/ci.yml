@@ -58,3 +58,50 @@ jobs:
           ls -l engine/bench/dsp.wasm engine/rust/target/wasm32-unknown-unknown/release/dawg_engine.wasm
       - name: Benchmark, bit-exactness and the Rust WebAssembly build
         run: python3 engine/test/run_bench.py --rust-wasm engine/rust/target/wasm32-unknown-unknown/release/dawg_engine.wasm
+
+  core:
+    name: Core engine (Rust tests, WebAssembly build, browser gate)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine/core
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain and its WebAssembly target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup show
+          rustc --version
+      - name: Native tests (Chrome's math, timing, robustness)
+        run: cargo test --release
+      - name: CPU benchmark
+        run: cargo run --release --bin bench
+      - name: Build the WebAssembly
+        run: cargo build --release --lib --target wasm32-unknown-unknown
+      - name: Show the build (size, SHA-256, base64)
+        run: |
+          W=target/wasm32-unknown-unknown/release/dawg_core.wasm
+          ls -l "$W"
+          sha256sum "$W"
+          echo "::group::dawg_core.wasm as base64"
+          base64 -w0 "$W"; echo
+          echo "::endgroup::"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dawg_core.wasm
+          path: engine/core/target/wasm32-unknown-unknown/release/dawg_core.wasm
+      - name: The committed wasm/dawg_core.wasm is this source's build
+        run: cmp target/wasm32-unknown-unknown/release/dawg_core.wasm wasm/dawg_core.wasm
+      - name: Build the native render tool
+        run: cargo build --release --bins
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright and Chromium
+        working-directory: .
+        run: |
+          pip install playwright numpy
+          python -m playwright install --with-deps chromium
+      - name: The engine in the app (A/B against the Web Audio synth, bit-exact against native)
+        working-directory: .
+        run: python test/engine_test.py

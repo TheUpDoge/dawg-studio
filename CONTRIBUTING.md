@@ -24,7 +24,7 @@ Open an issue that says:
 
 CI runs `node tools/build.mjs --check`. It fails when the JavaScript has a syntax error or `index.html` is out of date.
 
-The app needs only Node and a browser. [`engine/`](engine/) is a separate, experimental Rust/WebAssembly engine: working on it needs clang, Rust and Python with Playwright, and CI checks it in its own job. Its build steps are in [engine/README.md](engine/README.md).
+The app needs only Node and a browser: the WASM engine it embeds is committed as `engine/core/wasm/dawg_core.wasm`. Working on the engine itself needs Rust (pinned in `engine/core/rust-toolchain.toml`) and Python with Playwright and numpy; CI rebuilds the wasm, fails if the committed file differs, and runs `test/engine_test.py`. Build steps are in [engine/core/README.md](engine/core/README.md); the earlier spike's are in [engine/README.md](engine/README.md).
 
 ## Ground rules
 

@@ -8,3 +8,5 @@ Thumbs.db
 engine/c/native_c
 engine/rust/target/
 engine/test/out/
+engine/core/target/
+engine/core/calibration/out/

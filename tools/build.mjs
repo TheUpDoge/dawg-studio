@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// DAWG Studio build: inlines src/style.css (fonts become data: URIs) and src/js/*.js
-// into one self-contained HTML file. Zero dependencies, Node 18+.
+// DAWG Studio build: inlines src/style.css (fonts become data: URIs), src/js/*.js, the
+// WASM engine's AudioWorklet (src/worklet/core.js) and its WebAssembly
+// (engine/core/wasm/dawg_core.wasm, built and checked by CI) into one self-contained HTML
+// file. Zero dependencies, Node 18+.
 //
 //   node tools/build.mjs             writes index.html (web build: installable app with offline support)
 //   node tools/build.mjs --artifact  writes dist/artifact.html (no manifest or service worker, for embedded hosts)
@@ -21,7 +23,7 @@ function build(variant) {
   css = css.replace(/url\("fonts\/([\w.-]+\.woff2)"\)/g, (_, f) =>
     `url("data:font/woff2;base64,${readFileSync(join(src, 'fonts', f)).toString('base64')}")`);
   const files = readdirSync(join(src, 'js')).filter(f => f.endsWith('.js')).sort();
-  const js = files.map(f => read(join('src', 'js', f)).trimEnd()).join('\n');
+  const js = core() + files.map(f => read(join('src', 'js', f)).trimEnd()).join('\n');
   if (/<\/script/i.test(js)) throw new Error('src/js must not contain a closing script tag');
   const icon = 'data:image/svg+xml;base64,' + Buffer.from(read('icons/icon.svg')).toString('base64');
   const head = variant === 'web'
@@ -35,11 +37,22 @@ function build(variant) {
   return { html, js };
 }
 
+// The WASM engine: its worklet source and module bytes, as two constants ahead of the app.
+function core() {
+  const wasm = join(root, 'engine', 'core', 'wasm', 'dawg_core.wasm');
+  if (!existsSync(wasm)) throw new Error('engine/core/wasm/dawg_core.wasm is missing: it is built by CI (see engine/core/README.md)');
+  const bytes = readFileSync(wasm);
+  if (bytes.readUInt32LE(0) !== 0x6d736100) throw new Error('engine/core/wasm/dawg_core.wasm is not WebAssembly');
+  const worklet = read('src/worklet/core.js');
+  return `const CORE_WASM_B64 = '${bytes.toString('base64')}';\nconst CORE_WORKLET_SRC = ${JSON.stringify(worklet)};\n`;
+}
+
 function syntaxCheck(js) {
   const dir = mkdtempSync(join(tmpdir(), 'dawg-'));
   const file = join(dir, 'app.js');
   writeFileSync(file, '(() => {\n' + js + '\n})();\n');
-  try { execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' }); }
+  writeFileSync(join(dir, 'worklet.js'), read('src/worklet/core.js'));
+  try { for (const f of [file, join(dir, 'worklet.js')]) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' }); }
   finally { rmSync(dir, { recursive: true, force: true }); }
 }
 

@@ -42,6 +42,10 @@ master: fader ─► glue compressor ─► limiter ─► safety clipper ─►
 - **Reverb** is a convolver with a procedurally generated impulse response. **Delay** is a tempo-synced ping-pong between two delay lines.
 - **Choke groups**: closed and open hats share group 1, so a closed hat cuts a ringing open hat.
 
+### The WASM engine (`09-core.js`, `worklet/core.js`, `engine/core`)
+
+A synth channel whose `engine` is `'wasm'` plays on `engine/core` instead of `playSynth()`. `Engine` owns a `CoreHost`, which starts the engine when the audio starts (loads `worklet/core.js` from a `data:` URL, then a probe node builds the engine's tables) and keeps one `AudioWorkletNode` per such channel, connected to the channel's strip like any voice. `triggerNote()` asks `E.core.play()` first: it posts the note (time, pitch, velocity, length, parameters) to the channel's node and returns a voice object for held keys; it returns `undefined` when the engine can't take the note (not started, failed, full), and the Web Audio synth plays it. In the worklet each event is handed to the engine during the render quantum that holds its frame. `allOff()` posts a stop, which also cancels the notes the transport had queued after it. For an export, `CoreHost.preload()` hands each engine channel all of its notes, worked out by `forEachNote()` (the same code `scheduleStep()` uses), before rendering starts.
+
 ## Sequencer (`07-main.js`)
 
 Classic look-ahead scheduling on the audio clock: every 25 ms (a `setInterval`, plus a Worker so it keeps ticking in background tabs) `tick()` schedules every step that starts within the next 160 ms. `scheduleStep()` asks `activeAt()` which patterns are sounding at that step (one pattern in Pattern mode, or every clip that covers the step in Song mode, with clips looping their pattern) and triggers their notes with sample-accurate times. A queue of `{ step, time }` lets the animation frame find out what is audible *now* to move the playheads.
@@ -80,11 +84,11 @@ Holding before a touch drag lets an ordinary swipe scroll. Once a hold starts a 
 - **An instrument:** write `playThing(E, ch, p, vel, t, dur)` (use `voiceOut(E, ch)` for the output and `mkVoice(...)` to return it), then add `thing: { label, root: 60, play: playThing, params: [...] }` to `INST`. It shows up in **+ Channel**, with a generated editor.
 - **A mixer effect:** add nodes in `Engine.mkInsert()`, a field in the insert defaults (`INS_DEF` and `normalize()`), an update in `Engine.updIns()` and a knob in `renderMixer()`.
 
-## Next: the WebAssembly engine (`engine/`)
+## The WebAssembly engine, stage by stage (`engine/`)
 
-The plan is to move sound generation from Web Audio nodes into one engine written in Rust, compiled to WebAssembly and run in an AudioWorklet. A spike in [`engine/`](../engine/) reproduces the Init synth voice: at 128 voices it rendered 9–20× faster than the node version, depending on the machine, and its WebAssembly, native C and native Rust builds give bit-identical samples. The migration goes in stages, so the app keeps working throughout:
+The plan is to move sound generation from Web Audio nodes into one engine written in Rust, compiled to WebAssembly and run in an AudioWorklet. Stage 1 has started: the synth runs on [`engine/core`](../engine/core/) when a channel's switch is on (see above). The migration goes in stages, so the app keeps working throughout:
 
-1. Rust instruments as AudioWorkletNodes inside today's mixer graph (a worklet node is an ordinary Web Audio node).
+1. Rust instruments as AudioWorkletNodes inside today's mixer graph (a worklet node is an ordinary Web Audio node). **Done for the synth** (beta, per channel).
 2. Port the drum voices, the sampler and the insert effects one at a time.
 3. Move the sequencer and mixer into the engine; Web Audio becomes only the output, and export runs the same code in a Worker.
 4. Native audio for a desktop build, only if latency tests call for it.
