@@ -1,0 +1,24 @@
+[package]
+name = "dawg_core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "DAWG Studio's audio engine: the DAWG synth with Web Audio-matched math and sample-accurate timing, for an AudioWorklet"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Pure-Rust port of musl's libm: the same results on every platform, which keeps the
+# WebAssembly build bit-identical to native builds.
+libm = "=0.2.16"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = false
+strip = true
+
+# wasm32-unknown-unknown aborts on panic by default; native builds and tests keep unwinding.

@@ -1,0 +1,5 @@
+# Pinned so the committed wasm/dawg_core.wasm can be rebuilt byte for byte (CI checks it).
+[toolchain]
+channel = "1.97.0"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
