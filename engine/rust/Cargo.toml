@@ -1,0 +1,18 @@
+[package]
+name = "dawg_engine"
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+description = "DAWG Studio engine spike: one synth voice + sequencer, bit-identical to dsp.c"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+panic = "abort"

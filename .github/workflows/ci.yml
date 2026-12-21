@@ -31,3 +31,30 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Run smoke test
         run: python test/smoke_test.py
+
+  engine:
+    name: Engine (C and Rust to WebAssembly)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install clang, lld, the Rust WebAssembly target and Playwright
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          rustup target add wasm32-unknown-unknown
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Bench page is up to date
+        run: python3 engine/tools/build_bench.py --check
+      - name: Build the engines
+        run: |
+          python3 engine/tools/build_bench.py
+          clang -O2 -ffp-contract=off -o engine/c/native_c engine/c/native_c.c
+          cargo build --release --manifest-path engine/rust/Cargo.toml
+          cargo build --release --lib --target wasm32-unknown-unknown --manifest-path engine/rust/Cargo.toml
+          ls -l engine/bench/dsp.wasm engine/rust/target/wasm32-unknown-unknown/release/dawg_engine.wasm
+      - name: Benchmark, bit-exactness and the Rust WebAssembly build
+        run: python3 engine/test/run_bench.py --rust-wasm engine/rust/target/wasm32-unknown-unknown/release/dawg_engine.wasm

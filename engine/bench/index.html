@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAWG engine bench</title>
+<meta name="claude:search" content="A benchmark page for the DAWG Studio music app that renders the same synth voice two ways on your own device: as Web Audio nodes and as a WebAssembly engine on the audio thread. Press Run, then read how many times faster than real time each engine renders at 8, 32 and 128 voices, and listen to both. Styled like a rack-mounted test instrument with LCD bar meters. Also called an audio engine benchmark or DSP speed test.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&family=Michroma&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a workshop test bench, precise and a little playful, in DAWG's hardware voice.
+   IDEA: a rack-mounted audio analyser with LCD bar meters and a big transport key.
+   PICTURE: the rack unit itself; its meters fill with the two engines' results.
+   COLOUR and TYPE: DAWG's night violet with gold, orange, magenta and LCD cyan; Michroma, Share Tech Mono, Barlow Semi Condensed.
+   LAYOUT: title strip, rack unit across the first screen, controls under it, notes in two columns that stack below 600px. */
+:root{color-scheme:dark;--bg:#141019;--panel:#1d1726;--panel2:#261d33;--line:#3a2f4a;--ink:#efe9f7;--mute:#ab9dc0;--gold:#ffc145;--orange:#ff7a3d;--magenta:#ff3d8b;--violet:#8a5cff;--lcd:#5ef2d6;--lcdbg:#0b1d1d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.55 "Barlow Semi Condensed",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.4vw,44px) max(4.5vw,16px);max-width:1240px;margin:0 auto}
+h1,h2{font-weight:700;line-height:1.05;text-wrap:balance;margin:0}
+.mono{font-family:"Share Tech Mono",ui-monospace,monospace}
+button,.btn{font:700 16px/1 "Barlow Semi Condensed",system-ui,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+button:focus-visible,.btn:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding-bottom:8px}
+.brand{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
+.logo{font:400 22px/1 Michroma,sans-serif;color:var(--gold);letter-spacing:.06em}
+.brand .tag{color:var(--mute);font-size:17px}
+.top h1{font-size:clamp(28px,4.4vw,44px);max-width:22ch}
+.lede{color:var(--mute);font-size:17px;max-width:68ch;margin:12px 0 0}
+</style>
+<header class="band top">
+  <div class="brand"><span class="logo">DAWG</span><span class="tag">engine bench</span></div>
+  <h1>Today's engine vs the Rust plan, on this device</h1>
+  <p class="lede">The bench plays DAWG's synth voice two ways and times them: as Web Audio nodes, which is how DAWG makes sound now, and as one WebAssembly engine running on the browser's audio thread, which is what Rust would compile to. Longer bars are better: they show how many times faster than real time each engine renders.</p>
+</header>
+
+<style>
+.rack{background:linear-gradient(180deg,#2a2137,#1b1524);border:1px solid var(--line);border-radius:16px;padding:18px clamp(14px,2.6vw,28px) 20px;position:relative;box-shadow:0 18px 40px #0008,inset 0 1px 0 #ffffff14}
+.rack::before,.rack::after{content:"";position:absolute;top:14px;width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#6b5b80,#2a2236)}
+.rack::before{left:12px}.rack::after{right:12px}
+.lcd{background:var(--lcdbg);color:var(--lcd);border:1px solid #1f3d3b;border-radius:8px;padding:10px 14px;font:400 15px/1.3 "Share Tech Mono",monospace;text-shadow:0 0 8px #5ef2d655;margin:0 8px 16px;min-height:42px;display:flex;align-items:center;overflow-wrap:anywhere}
+.rows{display:grid;gap:14px}
+.row{display:grid;grid-template-columns:120px minmax(0,1fr) 104px;gap:14px;align-items:center;background:#ffffff06;border:1px solid #ffffff0d;border-radius:12px;padding:12px 14px}
+.lab{font-size:15px;color:var(--mute)}.lab b{display:block;font:400 34px/1 Michroma,sans-serif;color:var(--ink)}
+.bars{display:grid;gap:10px}
+.ml{font:400 14px/1.2 "Share Tech Mono",monospace;color:var(--ink);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{position:relative;height:14px;border-radius:5px;background:var(--lcdbg);border:1px solid #1f3d3b;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;width:0;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.a .bar i{background:linear-gradient(90deg,#ff7a3d66,var(--orange))}
+.b .bar i{background:linear-gradient(90deg,#5ef2d655,var(--lcd))}
+.rt{position:absolute;top:0;bottom:0;width:2px;background:var(--gold);opacity:.9;pointer-events:none}
+.ratio{font:400 15px/1.15 "Share Tech Mono",monospace;color:var(--magenta);text-align:right}
+.ratio b{display:block;font:400 26px/1 Michroma,sans-serif}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:14px 2px 0;font-size:15px;color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-1px;background:var(--c)}
+.runbar{display:flex;gap:16px;align-items:center;margin-top:18px;flex-wrap:wrap}
+.run{background:linear-gradient(180deg,#ffd36e,var(--gold));color:#2a1a00;border:0;font-size:19px;min-height:52px;padding:0 26px;box-shadow:0 4px 0 #b9831d,0 10px 22px #ffc14533}
+.run:active{transform:translateY(2px);box-shadow:0 2px 0 #b9831d}
+.prog{flex:1 1 180px;height:10px;border-radius:5px;background:#0006;overflow:hidden;border:1px solid var(--line)}
+.prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--violet),var(--magenta));transition:width .3s}
+@media (max-width:600px){.row{grid-template-columns:minmax(0,1fr) auto;gap:10px}.bars{grid-column:1/-1;grid-row:2}.lab b{display:inline;font-size:26px;margin-right:6px}}
+</style>
+<section class="band" style="padding-top:12px">
+  <div class="rack">
+    <div class="lcd" id="lcd">READY · PRESS RUN</div>
+    <div class="rows" id="rows"></div>
+    <div class="legend">
+      <span style="--c:var(--orange)">Web Audio nodes (today)</span>
+      <span style="--c:var(--lcd)">WebAssembly engine (Rust plan)</span>
+      <span style="--c:var(--gold)">Gold mark: 1×, just keeps up live</span>
+    </div>
+    <div class="runbar"><button class="run" id="run">Run test</button><div class="prog"><i id="prog"></i></div></div>
+  </div>
+</section>
+
+<style>
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:0}
+.btn.file input{position:absolute;width:1px;height:1px;opacity:0}
+.btn.file{position:relative}
+.small{color:var(--mute);font-size:15px}
+.sample{color:var(--mute);font-size:15px;margin:6px 0 0;max-width:80ch;flex-basis:100%}
+#copyOut{display:none;white-space:pre-wrap;background:var(--lcdbg);color:var(--lcd);border:1px solid #1f3d3b;border-radius:8px;padding:12px;font:400 14px/1.4 "Share Tech Mono",monospace;margin:12px 0 0;overflow-wrap:anywhere}
+</style>
+<section class="band controls">
+  <button id="hearA" disabled>Hear Web Audio</button>
+  <button id="hearB" disabled>Hear WebAssembly</button>
+  <button id="stop" disabled>Stop</button>
+  <button id="copy" disabled>Copy results</button>
+  <label class="btn file">Load engine.wasm<input type="file" id="wasmFile" accept=".wasm,application/wasm"></label>
+  <button id="builtin" hidden>Use built-in engine</button>
+  <span class="small" id="engineName">Engine: built-in, C compiled to WebAssembly</span>
+  <p class="sample">Test pattern, generated: random notes on 16th steps at 120 BPM, each 0.65 s long, so 8, 32 or 128 voices sound at once. Each test renders 10 seconds at 48 kHz. Listening plays the 32-voice renders. Nothing leaves your device.</p>
+  <pre id="copyOut"></pre>
+</section>
+
+<style>
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;border-top:1px solid var(--line)}
+.notes h2{font-size:22px;margin-bottom:8px;color:var(--gold)}
+.notes p,.notes li{color:#d9d0e6;font-size:16px;max-width:66ch}
+.notes ul{padding-left:0;list-style:none;margin:0}
+.notes li{padding:7px 0;border-bottom:1px solid #ffffff0f;display:flex;justify-content:space-between;gap:12px}
+.notes li b{font-weight:500;color:var(--mute)}
+.notes details{grid-column:1/-1;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.notes summary{cursor:pointer;font-weight:700;min-height:28px}
+.notes pre{overflow-x:auto;font:400 14px/1.5 "Share Tech Mono",monospace;color:var(--lcd);margin:10px 0 0}
+@media (max-width:600px){.notes{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band notes">
+  <div>
+    <h2>What it measures</h2>
+    <p>Both engines play the same notes with DAWG's Init synth: a saw and a square slightly detuned, a lowpass filter with an envelope, and an ADSR. The Web Audio side builds seven nodes per note and schedules them in two-second chunks, the way DAWG's export does. The WebAssembly side is one node: the voices and the sequencer run inside it, sample-accurately.</p>
+    <p>CPU is the share of one processor core each engine needs to play live: a render 40× faster than real time needs about 2.5%. Under 1× it cannot keep up. Phones are slower than PCs, so run it on both.</p>
+  </div>
+  <div>
+    <h2>This device</h2>
+    <ul id="env"></ul>
+  </div>
+  <details>
+    <summary>Engine interface, for testing your own .wasm</summary>
+    <p>Load any WebAssembly file that exports this C-style interface, such as the Rust twin built with <span class="mono">cargo build --release --lib --target wasm32-unknown-unknown</span>. After a run, the bench renders 32 voices with both engines and reports whether the samples are identical.</p>
+<pre>memory                       exported linear memory
+init(sampleRate: f32)        reset the engine
+events_ptr() -> i32          where to write events, 16 bytes each:
+                             u32 start, u32 len (samples), f32 freq, f32 velocity
+max_events() -> i32          capacity of that array (optional)
+set_events(n: i32)           use the first n events, rewind to frame 0
+process(n: i32) -> i32       render n &lt;= 128 mono samples, returns voices
+out_ptr() -> i32             where those samples are</pre>
+  </details>
+</section>
+
+<script type="text/worklet" id="wk">
+// DAWG engine worklet: hosts a WebAssembly engine on the audio thread.
+// Plain C-style interface, no wasm-bindgen glue, so it needs nothing the
+// AudioWorkletGlobalScope lacks (it has no TextDecoder in some browsers).
+class DawgEngine extends AudioWorkletProcessor {
+  constructor(opts) {
+    super();
+    const p = opts.processorOptions;
+    const mod = p.module || new WebAssembly.Module(p.bytes);
+    this.x = new WebAssembly.Instance(mod, {}).exports;
+    this.x.init(sampleRate);
+    const cap = this.x.max_events ? this.x.max_events() : 16384;
+    const n = Math.min(p.count, cap);
+    new Uint8Array(this.x.memory.buffer, this.x.events_ptr(), n * 16).set(new Uint8Array(p.events, 0, n * 16));
+    this.x.set_events(n);
+    this.out = new Float32Array(this.x.memory.buffer, this.x.out_ptr(), 128);
+  }
+  process(inputs, outputs) {
+    const o = outputs[0], n = o[0].length;
+    this.x.process(n);
+    const s = n === 128 ? this.out : this.out.subarray(0, n);
+    for (let c = 0; c < o.length; c++) o[c].set(s);
+    return true;
+  }
+}
+registerProcessor('dawg-engine', DawgEngine);
+</script>
+
+<script>
+{
+const SR = 48000, SECS = 10, STEP = 0.125, LEVELS = [8, 32, 128];
+const LOG_MIN = Math.log10(0.5), LOG_MAX = Math.log10(2000);
+const $ = id => document.getElementById(id);
+const WASM_B64 = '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';
+
+function b64ToBuf(s) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
+const builtinBytes = b64ToBuf(WASM_B64);
+let engineBytes = builtinBytes, customName = null, workletPath = null, running = false;
+const results = {};
+let listen = null, rt = null, playing = null;
+
+/* ---- test pattern: deterministic, n notes per 16th step, 0.65 s notes + 0.35 s release tail = 1 s per voice ---- */
+function genEvents(voices, secs) {
+  const n = Math.max(1, Math.round(voices / 8));
+  let s = (0x9e3779b9 ^ voices) | 0;
+  const rnd = () => { s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d); s = Math.imul(s ^ (s >>> 12), 0x297a2d39); s ^= s >>> 15; return (s >>> 0) / 4294967296; };
+  const steps = Math.floor((secs - 1) / STEP);
+  const buf = new ArrayBuffer(steps * n * 16), u = new Uint32Array(buf), f = new Float32Array(buf);
+  let k = 0;
+  for (let st = 0; st < steps; st++) for (let j = 0; j < n; j++) {
+    const note = 36 + Math.floor(rnd() * 48), vel = 0.6 + rnd() * 0.4;
+    u[k * 4] = Math.round(st * STEP * SR); u[k * 4 + 1] = Math.round(0.65 * SR);
+    f[k * 4 + 2] = 440 * Math.pow(2, (note - 69) / 12); f[k * 4 + 3] = vel; k++;
+  }
+  return { buf, count: k, voices: 8 * n };
+}
+
+/* ---- engine A: DAWG's playSynth (Init preset) as Web Audio nodes, copied from src/js/02-audio.js ---- */
+function envAt(dt, A, D, S, pk) {
+  if (dt <= 0) return 0;
+  if (dt < A) return (pk * dt) / A;
+  return pk * S + (pk - pk * S) * Math.exp(-(dt - A) / (D / 4));
+}
+function adsrNote(g, t, dur, A, D, S, R, pk) {
+  g.setValueAtTime(0, t);
+  if (dur <= A) g.linearRampToValueAtTime((pk * dur) / A, t + dur);
+  else { g.linearRampToValueAtTime(pk, t + A); g.setTargetAtTime(pk * S, t + A, D / 4); g.setValueAtTime(envAt(dur, A, D, S, pk), t + dur); }
+  g.setTargetAtTime(0, t + dur, R / 4);
+  return t + dur + R * 1.5 + 0.05;
+}
+function nodeVoice(c, out, t, dur, f, vel) {
+  const vca = c.createGain(); vca.connect(out);
+  const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 2;
+  const cut = Math.min(18000, Math.max(30, 2400 * Math.sqrt(f / 261.6256)));
+  fl.frequency.setValueAtTime(Math.min(19000, Math.max(30, cut * 4.2870938501)), t);
+  fl.frequency.setTargetAtTime(cut, t, 0.1);
+  const mix = c.createGain(); mix.gain.value = 1 / 1.5;
+  const o1 = c.createOscillator(); o1.type = 'sawtooth'; o1.frequency.setValueAtTime(f, t); o1.connect(mix);
+  const o2 = c.createOscillator(); o2.type = 'square'; o2.frequency.setValueAtTime(f, t); o2.detune.setValueAtTime(8, t);
+  const g2 = c.createGain(); g2.gain.value = 0.5; o2.connect(g2); g2.connect(mix);
+  const env = c.createGain(); mix.connect(fl); fl.connect(env); env.connect(vca);
+  const end = adsrNote(env.gain, t, dur, 0.005, 0.3, 0.7, 0.2, vel * 0.5);
+  o1.start(t); o2.start(t); o1.stop(end); o2.stop(end);
+  o1.onended = () => { try { vca.disconnect(); } catch (e) {} };
+}
+async function renderNodes(E, secs) {
+  const c = new OfflineAudioContext(2, secs * SR, SR);
+  const u = new Uint32Array(E.buf), f = new Float32Array(E.buf), CH = 2, chunks = Math.ceil(secs / CH);
+  let next = 0, schedMs = 0;
+  const sched = k => {
+    const s0 = performance.now(), lim = k == null ? Infinity : (k + 1) * CH * SR;
+    while (next < E.count && u[next * 4] < lim) { const i = next * 4; nodeVoice(c, c.destination, u[i] / SR, u[i + 1] / SR, f[i + 2], f[i + 3]); next++; }
+    schedMs += performance.now() - s0;
+  };
+  const t0 = performance.now();
+  if (typeof c.suspend === 'function') {
+    sched(0);
+    for (let k = 1; k < chunks; k++) c.suspend(k * CH - 0.5).then(() => { sched(k); c.resume(); });
+  } else sched(null);
+  const buf = await c.startRendering();
+  return { ms: performance.now() - t0, schedMs, buf };
+}
+
+/* ---- engine B: one AudioWorkletNode running the WebAssembly engine ---- */
+async function loadWorklet(c) {
+  if (workletPath !== 'file') {
+    try {
+      const url = URL.createObjectURL(new Blob([$('wk').textContent], { type: 'text/javascript' }));
+      await c.audioWorklet.addModule(url);
+      workletPath = 'blob';
+      return;
+    } catch (e) { if (workletPath === 'blob') throw e; }
+  }
+  await c.audioWorklet.addModule('engine-worklet.js');
+  workletPath = 'file';
+}
+async function renderWasm(E, secs, bytes) {
+  const c = new OfflineAudioContext(2, secs * SR, SR);
+  await loadWorklet(c);
+  const t0 = performance.now();
+  let failed = null;
+  const node = new AudioWorkletNode(c, 'dawg-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+    processorOptions: { bytes: bytes.slice(0), events: E.buf.slice(0), count: E.count } });
+  node.onprocessorerror = () => { failed = 'the engine stopped with an error'; };
+  node.connect(c.destination);
+  const buf = await c.startRendering();
+  return { ms: performance.now() - t0, buf, failed };
+}
+
+/* ---- measuring and drawing ---- */
+function rmsDb(b) { const d = b.getChannelData(0); let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i]; const r = Math.sqrt(s / d.length); return r > 0 ? 20 * Math.log10(r) : -Infinity; }
+const sum = (r, secs) => ({ ms: r.ms, schedMs: r.schedMs || 0, x: (secs * 1000) / r.ms, rms: rmsDb(r.buf), failed: r.failed || (rmsDb(r.buf) === -Infinity ? 'no sound came out' : null) });
+const fx = x => (x >= 10 ? Math.round(x) : x.toFixed(1)) + '×';
+const fcore = x => { const p = 100 / x; return (p >= 10 ? Math.round(p) : p >= 1 ? p.toFixed(1) : p.toFixed(2)) + '% CPU'; };
+const wPct = x => Math.max(1.5, Math.min(100, ((Math.log10(Math.max(x, 0.5)) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 100));
+
+function buildRows() {
+  const rtLeft = ((0 - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 100;
+  $('rows').innerHTML = LEVELS.map(v => `<div class="row" id="row${v}">
+    <div class="lab"><b>${v}</b> voices</div>
+    <div class="bars">${[['a', 'Web Audio'], ['b', 'WebAssembly']].map(([c, n]) => `<div class="${c}"><div class="ml">${n} · waiting</div><div class="bar"><i></i><b class="rt" style="left:${rtLeft}%"></b></div></div>`).join('')}</div>
+    <div class="ratio"><b>–</b>faster</div></div>`).join('');
+}
+function paintRow(v) {
+  const r = results[v] || {}, row = $('row' + v), meters = row.querySelectorAll('.bars > div');
+  [['nodes', 'Web Audio'], ['wasm', 'WebAssembly']].forEach(([k, name], i) => {
+    const e = r[k], fill = meters[i].querySelector('.bar i'), lab = meters[i].querySelector('.ml');
+    if (!e) return;
+    if (e.failed) { fill.style.width = '0'; lab.textContent = `${name} · failed: ${e.failed}`; return; }
+    fill.style.width = wPct(e.x) + '%';
+    lab.textContent = `${name} ${fx(e.x)} · ${e.x < 1 ? 'too slow' : fcore(e.x)}`;
+  });
+  const rb = row.querySelector('.ratio');
+  if (r.nodes && r.wasm && !r.nodes.failed && !r.wasm.failed) {
+    const q = r.wasm.x / r.nodes.x;
+    rb.innerHTML = q >= 1 ? `<b>${q.toFixed(1)}×</b>faster` : `<b>${(1 / q).toFixed(1)}×</b>slower`;
+  }
+}
+const lcd = t => { $('lcd').textContent = t; };
+const prog = p => { $('prog').style.width = Math.round(p * 100) + '%'; };
+const tick = () => new Promise(r => setTimeout(r, 30));
+
+function deviceLine() {
+  const ua = navigator.userAgent;
+  const b = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+  return `${b}${os ? ' on ' + os : ''}`;
+}
+function paintEnv(extra) {
+  const wasmOk = typeof WebAssembly === 'object' && WebAssembly.validate(builtinBytes);
+  const rows = [
+    ['Browser', deviceLine()],
+    ['CPU cores', String(navigator.hardwareConcurrency || '?')],
+    ['WebAssembly', wasmOk ? 'Yes' : 'No'],
+    ['AudioWorklet', 'AudioWorkletNode' in window ? 'Yes' : 'No'],
+    ['Worklet loaded from', workletPath === 'blob' ? 'Inline script (blob URL)' : workletPath === 'file' ? 'Page file' : 'Not loaded yet'],
+    ['Export pause support', typeof OfflineAudioContext !== 'undefined' && 'suspend' in OfflineAudioContext.prototype ? 'Yes' : 'No (slower Web Audio export)']
+  ].concat(extra || []);
+  $('env').innerHTML = rows.map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('');
+}
+
+function resultText() {
+  const lines = [`DAWG engine bench · ${deviceLine()} · ${navigator.hardwareConcurrency || '?'} cores`, `Engine: ${customName || 'built-in (C compiled to WebAssembly)'}`];
+  for (const v of LEVELS) {
+    const r = results[v]; if (!r || !r.nodes || !r.wasm) continue;
+    const a = r.nodes.failed ? 'failed' : fx(r.nodes.x), b = r.wasm.failed ? 'failed' : fx(r.wasm.x);
+    const q = !r.nodes.failed && !r.wasm.failed ? ` (${(r.wasm.x / r.nodes.x).toFixed(1)}× ${r.wasm.x >= r.nodes.x ? 'faster' : 'slower'})` : '';
+    lines.push(`${v} voices: Web Audio ${a} · WebAssembly ${b}${q}`);
+  }
+  if (results.compare) lines.push(results.compare);
+  return lines.join('\n');
+}
+
+async function compareEngines() {
+  const E = genEvents(32, SECS);
+  const [a, b] = [await renderWasm(E, SECS, builtinBytes), await renderWasm(E, SECS, engineBytes)];
+  const x = a.buf.getChannelData(0), y = b.buf.getChannelData(0);
+  let diff = 0, same = 0;
+  for (let i = 0; i < x.length; i++) { const d = Math.abs(x[i] - y[i]); if (d === 0) same++; if (d > diff) diff = d; }
+  return diff === 0 ? `Your engine vs built-in: identical samples (${x.length.toLocaleString()} of ${x.length.toLocaleString()})`
+    : `Your engine vs built-in: ${(100 * same / x.length).toFixed(1)}% of samples identical, largest difference ${diff.toExponential(2)}`;
+}
+
+async function runAll() {
+  if (running) return results;
+  running = true;
+  ['run', 'hearA', 'hearB', 'copy', 'stop'].forEach(id => { $(id).disabled = true; });
+  for (const k of Object.keys(results)) delete results[k];
+  buildRows(); prog(0);
+  try {
+    lcd('WARMING UP');
+    const W = genEvents(8, 2);
+    await renderNodes(W, 2); await renderWasm(W, 2, engineBytes);
+    paintEnv();
+    const steps = LEVELS.length * 2 + (customName ? 1 : 0);
+    let done = 0;
+    for (const v of LEVELS) {
+      const E = genEvents(v, SECS);
+      lcd(`RENDERING ${v} VOICES · WEB AUDIO NODES`); await tick();
+      const a = await renderNodes(E, SECS);
+      results[v] = { nodes: sum(a, SECS) }; paintRow(v); prog(++done / steps); await tick();
+      lcd(`RENDERING ${v} VOICES · WEBASSEMBLY ENGINE`); await tick();
+      const b = await renderWasm(E, SECS, engineBytes);
+      results[v].wasm = sum(b, SECS); paintRow(v); prog(++done / steps);
+      if (v === 32) listen = { nodes: a.buf, wasm: b.buf };
+      await tick();
+    }
+    if (customName) { lcd('COMPARING YOUR ENGINE WITH THE BUILT-IN ONE'); await tick(); results.compare = await compareEngines(); prog(1); }
+    const top = results[128];
+    lcd(top && top.nodes && top.wasm && !top.nodes.failed && !top.wasm.failed
+      ? `DONE · AT 128 VOICES THE WEBASSEMBLY ENGINE IS ${(top.wasm.x / top.nodes.x).toFixed(1)}× ${top.wasm.x >= top.nodes.x ? 'FASTER' : 'SLOWER'}`
+      : 'DONE');
+    paintEnv(results.compare ? [['Your engine', results.compare.replace('Your engine vs built-in: ', '')]] : []);
+  } catch (err) {
+    lcd('STOPPED · ' + String(err && err.message || err).toUpperCase());
+  } finally {
+    running = false;
+    $('run').disabled = false; $('run').textContent = 'Run again';
+    const ok = !!listen;
+    $('hearA').disabled = !ok; $('hearB').disabled = !ok; $('copy').disabled = !results[8];
+  }
+  return results;
+}
+
+/* ---- listening and controls ---- */
+function stopPlay() { if (playing) { try { playing.stop(); } catch (e) {} playing = null; } $('stop').disabled = true; }
+function hear(which) {
+  if (!listen) return;
+  try {
+    rt = rt || new (window.AudioContext || window.webkitAudioContext)();
+    rt.resume();
+    stopPlay();
+    const src = rt.createBufferSource(), g = rt.createGain();
+    src.buffer = listen[which]; g.gain.value = 0.25;
+    src.connect(g); g.connect(rt.destination);
+    src.start(0, 0, 6);
+    src.onended = () => { if (playing === src) stopPlay(); };
+    playing = src; $('stop').disabled = false;
+  } catch (e) { lcd('AUDIO PLAYBACK WAS REFUSED HERE'); }
+}
+$('run').onclick = () => runAll();
+$('hearA').onclick = () => hear('nodes');
+$('hearB').onclick = () => hear('wasm');
+$('stop').onclick = stopPlay;
+$('copy').onclick = async () => {
+  const t = resultText();
+  try { await navigator.clipboard.writeText(t); lcd('RESULTS COPIED'); }
+  catch (e) { const p = $('copyOut'); p.textContent = t; p.style.display = 'block'; lcd('COPY WAS BLOCKED · SELECT THE TEXT BELOW'); }
+};
+$('wasmFile').onchange = async ev => {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  try {
+    const bytes = await file.arrayBuffer();
+    const names = WebAssembly.Module.exports(await WebAssembly.compile(bytes)).map(x => x.name);
+    const miss = ['memory', 'init', 'events_ptr', 'set_events', 'process', 'out_ptr'].filter(n => !names.includes(n));
+    if (miss.length) throw new Error('missing exports: ' + miss.join(', '));
+    engineBytes = bytes; customName = file.name;
+    $('engineName').textContent = 'Engine: ' + file.name;
+    $('builtin').hidden = false;
+    lcd('LOADED ' + file.name.toUpperCase() + ' · PRESS RUN');
+  } catch (e) { lcd('COULD NOT USE THAT FILE · ' + String(e.message || e).toUpperCase()); }
+  ev.target.value = '';
+};
+$('builtin').onclick = () => { engineBytes = builtinBytes; customName = null; $('builtin').hidden = true; $('engineName').textContent = 'Engine: built-in, C compiled to WebAssembly'; lcd('BUILT-IN ENGINE · PRESS RUN'); };
+
+buildRows();
+paintEnv();
+if (typeof OfflineAudioContext === 'undefined' || !('AudioWorkletNode' in window)) { lcd('THIS BROWSER CANNOT RUN THE TEST'); $('run').disabled = true; }
+else lcd(`READY · ${SECS} S PER TEST AT 48 KHZ · PRESS RUN`);
+
+window.BENCH = { genEvents, renderNodes, renderWasm, runAll, results, SR, SECS, LEVELS, builtin: () => builtinBytes.slice(0), get workletPath() { return workletPath; } };
+}
+</script>
+</body>
+</html>

@@ -5,3 +5,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 *.log
+engine/c/native_c
+engine/rust/target/
+engine/test/out/

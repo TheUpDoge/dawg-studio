@@ -24,6 +24,8 @@ Open an issue that says:
 
 CI runs `node tools/build.mjs --check`. It fails when the JavaScript has a syntax error or `index.html` is out of date.
 
+The app needs only Node and a browser. [`engine/`](engine/) is a separate, experimental Rust/WebAssembly engine: working on it needs clang, Rust and Python with Playwright, and CI checks it in its own job. Its build steps are in [engine/README.md](engine/README.md).
+
 ## Ground rules
 
 - **One file, no dependencies.** The app must keep working as a single `index.html` that someone can double-click. No frameworks, no npm packages at runtime and no build step beyond `tools/build.mjs`.
