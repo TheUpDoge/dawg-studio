@@ -6,7 +6,7 @@
    ===================================================================== */
 const NUM_INS = 8;
 const FX_DEF = { rvSize: 0.45, rvTone: 6500, rvRet: 0.8, dlTime: 0.75, dlFb: 0.35, dlTone: 4200, dlRet: 0.7 };
-const INS_DEF = { name: '', vol: 0.8, pan: 0, mute: false, solo: false, lo: 0, mid: 0, hi: 0, drive: 0, rev: 0, dly: 0, pump: 0 };
+const INS_DEF = { freq: 1100, q: 0.8, lane: null, name: '', vol: 0.8, pan: 0, mute: false, solo: false, lo: 0, mid: 0, hi: 0, drive: 0, rev: 0, dly: 0, pump: 0 };
 let colorIdx = 0;
 
 function defParams(type) { const o = {}; for (const p of INST[type].params) o[p.k] = p.def; return o; }
@@ -124,6 +124,7 @@ function normalize(P) {
     c.preset = typeof c.preset === 'string' && SYNTH_PRESETS[c.preset] ? c.preset : null;
     const pp = defParams(c.type), src = c.params && typeof c.params === 'object' ? c.params : {};
     for (const p of d.params) { if (p.type === 'select') { if (p.options.includes(src[p.k])) pp[p.k] = src[p.k]; } else pp[p.k] = num(src[p.k], p.def, p.min, p.max); }
+    if (c.type === 'sampler') pp.end = Math.max(pp.start + 0.001, pp.end);
     c.params = pp;
     c.sample = c.type === 'sampler' ? (typeof c.sample === 'string' && c.sample ? c.sample.slice(0, 60) : 'builtin:stab') : null;
     c.engine = c.type === 'synth' && c.engine === 'wasm' ? 'wasm' : 'webaudio'; // 0.2 files have none: Web Audio
@@ -159,9 +160,24 @@ function normalize(P) {
   for (let i = 1; i <= NUM_INS; i++) {
     const m = M[i] || {};
     mixer.push({ name: String(m.name || 'Insert ' + i).slice(0, 20), vol: num(m.vol, 0.8, 0, 1.25), pan: num(m.pan, 0, -1, 1), mute: !!m.mute, solo: !!m.solo,
+      freq: num(m.freq, 1100, 40, 16000), q: num(m.q, 0.8, 0.2, 12),
+      lane: Array.isArray(m.lane) ? Array.from({ length: 16 }, (_, j) => num(m.lane[j], 1, 0, 1)) : null,
       lo: num(m.lo, 0, -12, 12), mid: num(m.mid, 0, -12, 12), hi: num(m.hi, 0, -12, 12), drive: num(m.drive, 0, 0, 1), rev: num(m.rev, 0, 0, 1), dly: num(m.dly, 0, 0, 1), pump: num(m.pump, 0, 0, 1) });
   }
   P.mixer = mixer;
+  const routes = {};
+  for (let n = 0; n < 128; n++) if (chIds.has(P.padMap?.[n])) routes[n] = P.padMap[n];
+  P.padMap = routes;
+  for (let i = 1; i <= NUM_INS; i++) {
+    const bars = M[i]?.bars;
+    if (!bars) continue;
+    const out = {};
+    for (const k of Object.keys(bars)) {
+      if (!/^(0|[1-9][0-9]{0,3})$/.test(k) || +k >= 1255 || !Array.isArray(bars[k])) continue;
+      out[k] = Array.from({ length: 16 }, (_, j) => num(bars[k][j], 1, 0, 1));
+    }
+    mixer[i].bars = out;
+  }
   const F = P.fx && typeof P.fx === 'object' ? P.fx : {};
   P.fx = { rvSize: num(F.rvSize, FX_DEF.rvSize, 0, 1), rvTone: num(F.rvTone, FX_DEF.rvTone, 800, 16000), rvRet: num(F.rvRet, FX_DEF.rvRet, 0, 1.25),
     dlTime: [0.25, 0.5, 0.75, 1, 1.5].includes(+F.dlTime) ? +F.dlTime : FX_DEF.dlTime, dlFb: num(F.dlFb, FX_DEF.dlFb, 0, 0.9),

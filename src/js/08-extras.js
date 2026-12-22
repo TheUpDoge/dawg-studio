@@ -7,7 +7,7 @@ let DESK = null, deskState = 'unavailable', pwaPrompt = null;
 const midiStatus = () => (MIDI.names.length ? MIDI.names.join(', ') : 'Waiting for a keyboard');
 async function midiConnect(fromClick) {
   if (fromClick) ensureAudio(); // a click is our chance to unlock audio before the first key
-  if (MIDI.on) { if (fromClick) { closeSheet(); toast('MIDI: ' + midiStatus()); } return; }
+  if (MIDI.on) { if (fromClick) { if (!pads) closeSheet(); toast('MIDI: ' + midiStatus()); } return; }
   if (!navigator.requestMIDIAccess) { if (fromClick) toast('This browser has no Web MIDI. Chrome or Edge on a computer has it.', null, 4500); return; }
   try {
     const acc = await navigator.requestMIDIAccess();
@@ -15,7 +15,7 @@ async function midiConnect(fromClick) {
     bindMidi();
     acc.onstatechange = bindMidi;
     try { localStorage.setItem('dawg.midi', '1'); } catch (e) {}
-    if (fromClick) { closeSheet(); toast(MIDI.names.length ? 'MIDI connected: ' + midiStatus() : 'MIDI is on. Plug in a keyboard and it connects by itself.', null, 4000); }
+    if (fromClick) { if (!pads) closeSheet(); toast(MIDI.names.length ? 'MIDI connected: ' + midiStatus() : 'MIDI is on. Plug in a keyboard and it connects by itself.', null, 4000); }
   } catch (e) {
     if (fromClick) toast(inClaude() ? 'MIDI is blocked in this viewer. Open the studio from its own web page in Chrome or Edge.' : 'The browser blocked MIDI access', null, 5000);
   }
@@ -38,6 +38,7 @@ function onMidi(e) {
   if (cmd === 0x90 && vel > 0) {
     if ((!AC || AC.state !== 'running') && !MIDI.warned) { MIDI.warned = true; toast('Click or tap anywhere once to turn the sound on'); }
     MIDI.held.delete(key);
+    if (pads && pads.midi(key, note, vel / 127)) return;
     noteOn(key, selCh(), note, Math.max(0.05, vel / 127));
   } else if (cmd === 0x80 || cmd === 0x90) {
     if (MIDI.sus) MIDI.held.add(key); else noteOff(key);

@@ -29,6 +29,38 @@ An open-source, pattern-based music studio that runs in your browser. It has dru
 - **Offline, no setup:** download `index.html` and double-click it. That file is the whole app.
 - **Install it on your PC:** in Chrome or Edge, open the site and click the install icon in the address bar (or open the ☰ menu and choose **Install as an app**). DAWG Studio then gets its own window and works offline.
 
+## Performance preview
+
+Press **F8** or open **Menu → Performance pads**. The Rack layout follows channel order in banks of 16. Hit the top of a pad for more velocity. On a keyboard the four rows use `1234`, `QWER`, `ASDF` and `ZXCV`. Choose **Minor**, **Major**, **Pentatonic** (minor pentatonic) or **Chromatic** to spread one instrument across all pads. Select an instrument and octave. Pitches start at the channel root.
+
+**Record** switches to Pattern playback and arms the current pattern. Play once the clock starts. Tap **Armed** to disarm while listening. **Panic** releases notes, stops playback and disarms recording.
+
+For a controller, choose **Connect MIDI**, then **MIDI learn** in the Rack layout. Touch a destination pad and play one MIDI note to assign it. Repeat for each pad. Reassigning a note replaces its old destination. To remove one, choose MIDI learn, select the pad and use **Clear mapping**. Save your project to keep the assignments. Mapping uses note numbers across MIDI channels while the Rack pad panel is open. Scale mode passes MIDI pitches directly to its chosen instrument. Closing the panel restores normal keyboard routing.
+
+### Song volume automation
+
+Start with clips in Song, then choose **Mixer → EQ + Lane** on an insert. Draw a repeating baseline, then tap the narrow song overview or select a specific bar. Use the large lane to draw 16 steps for that bar, or set **Through bar** and apply a fade. Fades overwrite each selected bar, including both endpoints. **Play here** starts Song playback at that bar. Custom bars appear pink in the overview and the selected bar appears gold. Copy and paste work within the open insert. Clear a custom bar to return it to the baseline. Pattern playback always uses the repeating lane.
+
+Run `python test/performance_test.py` with Playwright Chromium for touch, keyboard, simulated MIDI, recording, project reload and rendered automation checks.
+
+## Production preview
+
+- **Rack → Add channel → Sampler**. Tap its name, load an audio file or use the built-in stab, then choose **Waveform & slices**. Drag either edge or use In and Out. Listen previews your selection. Apply trim changes only the playback range. Add slices to rack creates 2, 4, 8 or 16 equal one-shot channels sharing that sample. Program hits on the new rows. The original stays in place.
+- **Mixer → EQ + Lane**. Set the mid band's frequency (40–16,000 Hz), Q and gain, plus low and high shelves. Try a narrow cut by raising Q and lowering Mid gain. Press Play and monitor the selected insert. Switch to Master for the full spectrum.
+- **Draw volume** on the 16 bars below the EQ. Each bar controls a sixteenth note from silence to the fader level. The lane loops every bar in both Pattern and Song playback and exports. Try Pulse or Rise, or Clear lane to bypass. The lane also changes the signal sent to reverb and delay.
+- **Menu → Export stems**. Choose Song or Pattern in the transport first. Select channels and render a ZIP of aligned 44.1 kHz stereo 16-bit WAVs. Place all files at the same starting position. Each channel runs alone through the mixer and master. Shared compression, pump and effects can differ from the full mix. Playlist and mixer mutes still apply. A channel with no hits in this arrangement produces silence.
+- **Phone check**. Try a short pattern with two stems first. The size estimate covers output audio only. Rendering needs extra memory. Closing the sheet cancels the remaining queue after the current channel finishes.
+
+Use this preview to reopen projects with automation and trims. Older builds can discard new settings. Keep a separate project file before moving between versions.
+
+Run `python test/production_test.py` with Playwright Chromium to exercise the production workflow.
+
+## Keep alternate mixes
+
+Open **☰ → Mix versions**, enter a name such as “Dry vocals”, and press **Save new version**. Each take includes the song and its loaded samples. Pick a version to download it without interrupting your session, or restore it and use Undo to return to the previous song.
+
+Versions stay in this browser on this device. Private browsing, clearing site data or moving the standalone HTML file can make them unavailable. Keep important work as a **.dawg.json** project file. If the menu button turns amber, open it to check for a storage failure or missing sample audio.
+
 ## Keyboard and mouse
 
 | Keys | What they do |

@@ -127,6 +127,7 @@ function swatches(cur, fn) {
 /* ---------- sheets and toasts ---------- */
 let sheetOnClose = null;
 function openSheet(title, body, onClose) {
+  hideToast();
   const prev = sheetOnClose; sheetOnClose = null;
   if (prev) prev();
   $('#sheetTitle').textContent = title;
@@ -206,7 +207,7 @@ function renderRack() {
     }
     rack.append(row);
   }
-  rack.append(h('div', { class: 'rack-foot' }, h('button', { class: 'btn', html: ICON.plus + '<span>Add channel</span>', onclick: openAddChannel })));
+  rack.append(h('div', { class: 'rack-foot' }, h('button', { class: 'btn', html: ICON.plus + '<span>Add channel</span>', onclick: openAddChannel }), toolButton('Pads · F8', openPads)));
   layoutRack();
 }
 // Fit the step grid to the screen: one row when it fits, otherwise wrap into rows of 32, 16 or 8.
@@ -357,15 +358,18 @@ function openChannel(ch) {
       line));
   }
   if (ch.type === 'sampler') {
+    body.append(toolButton('Waveform & slices', () => waveEditor(ch)));
     const s = SAMPLES.get(ch.sample);
     const nm = ch.sample === 'builtin:stab' ? 'Built-in retro stab' : s ? s.name : 'Missing: load the file again';
     body.append(h('div', { class: 'row' }, h('span', { class: 'note grow', text: 'Sample: ' + nm }),
       h('button', { class: 'btn', text: 'Load audio file', onclick: () => { UI.sampleTarget = ch.id; $('#fileSample').click(); } }),
-      h('button', { class: 'btn', text: 'Use built-in', onclick: () => { pushUndo(); ch.sample = 'builtin:stab'; markDirty(); openChannel(ch); } })));
+      h('button', { class: 'btn', text: 'Use built-in', onclick: () => { pushUndo(); ch.sample = 'builtin:stab'; ch.params.start = 0; ch.params.end = 1; markDirty(); openChannel(ch); } })));
     body.append(h('p', { class: 'note', text: 'Loaded samples are kept in this browser. Save the project file to carry them with your song.' }));
   }
   const grid = h('div', { class: 'pgrid' });
   for (const p of d.params) {
+    // Edit both boundaries together in the waveform panel.
+    if (ch.type === 'sampler' && (p.k === 'start' || p.k === 'end')) continue;
     if (p.type === 'select') {
       const s = h('select', { 'aria-label': p.label, value: String(ch.params[p.k]) }, p.options.map(o => h('option', { value: o, text: OPT_LABEL[o] || o })));
       s.onchange = () => { pushUndo(); ch.params[p.k] = s.value; markDirty(); };
@@ -518,13 +522,13 @@ function renderMixer() {
   const wrap = $('#mix');
   wrap.replaceChildren(); UI.meters = [];
   const m0 = P.mixer[0], F = P.fx;
-  wrap.append(strip({ cls: 'master', name: 'Master', sub: 'Glue compressor and limiter', vol: m0.vol, def: 1, key: 'm0', an: () => E && E.an, onVol: v => { m0.vol = v; if (E) E.updMaster(); },
+  wrap.append(strip({ cls: 'master', extra: toolButton('Spectrum', () => insertLab(0)), name: 'Master', sub: 'Glue compressor and limiter', vol: m0.vol, def: 1, key: 'm0', an: () => E && E.an, onVol: v => { m0.vol = v; if (E) E.updMaster(); },
     knobs: [{ label: 'Glue', min: 0, max: 1, value: m0.glue, def: 0.35, unit: '%', on: v => { m0.glue = v; if (E) E.updMaster(); } }] }));
   for (let i = 1; i < P.mixer.length; i++) {
     const m = P.mixer[i], routed = P.channels.filter(c => c.mixer === i).map(c => c.name).join(', ');
     const up = () => { if (E) E.updIns(i); };
     const kn = (label, k, min, max, def, unit, bi) => ({ label, min, max, value: m[k], def, unit, bi, on: v => { m[k] = v; up(); } });
-    wrap.append(strip({ name: /\d/.test(m.name) ? m.name : i + ' ' + m.name, sub: routed || 'Nothing routed', vol: m.vol, key: 'i' + i, idx: i, m, an: () => E && E.ins[i] && E.ins[i].an, onVol: v => { m.vol = v; up(); }, rename: () => renameInsert(i),
+    wrap.append(strip({ name: /\d/.test(m.name) ? m.name : i + ' ' + m.name, sub: routed || 'Nothing routed', vol: m.vol, key: 'i' + i, idx: i, m, extra: toolButton('EQ + Lane', () => insertLab(i)), an: () => E && E.ins[i] && E.ins[i].an, onVol: v => { m.vol = v; up(); }, rename: () => renameInsert(i),
       knobs: [kn('Low', 'lo', -12, 12, 0, 'dB', true), kn('Mid', 'mid', -12, 12, 0, 'dB', true), kn('High', 'hi', -12, 12, 0, 'dB', true), kn('Drive', 'drive', 0, 1, 0, '%'),
         kn('Reverb', 'rev', 0, 1, 0, '%'), kn('Delay', 'dly', 0, 1, 0, '%'), kn('Pump', 'pump', 0, 1, 0, '%')] }));
   }

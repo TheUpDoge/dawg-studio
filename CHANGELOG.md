@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Performance preview adds 16-pad banks, four melodic layouts, MIDI note learning, and bar-specific insert volume automation with an overview, multi-bar fades and copy/paste.
+
+- Production preview adds waveform trimming, equal sampler slices, adjustable mid frequency and Q, live spectrum monitoring, repeating insert volume automation and multichannel WAV ZIP export.
+
+- Mix versions save named takes with samples locally. Restore with Undo or download a project file.
+- Storage failures and missing samples now show a warning. Undo updates the browser sample cache.
+- The offline installer preserves unrelated caches and protects the app shell from failed navigation responses.
+
 - **WASM engine (beta):** a synth channel can play on `engine/core`, DAWG's synth rewritten in Rust and compiled to WebAssembly, in an AudioWorklet. Switch it on per channel in the channel editor. Same sound as the Web Audio synth, every note on its exact sample, and far less CPU with many voices. Off by default; projects from 0.2.0 open unchanged.
 - Synth oscillators now start on their exact sample in Chrome. Before, most notes started at a slightly wrong phase, so the same note could sound up to about 2 dB louder or softer depending on where it fell.
 - `test/engine_test.py`: checks the WASM engine against the Web Audio synth and against its native build; CI runs it, runs the engine's Rust tests and checks that the committed `dawg_core.wasm` is the build of its source.

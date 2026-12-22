@@ -70,7 +70,7 @@ function stop() {
   Seq.waiting = false;
   if (!Seq.playing) return;
   Seq.playing = false; stopTimers(); Seq.queue.length = 0; Seq.cur = -1;
-  if (E) E.allOff();
+  if (E) { E.allOff(); for (const n of E.ins) if (n) resetLane(n); }
   updatePlayBtn();
   UI.timeTxt = ''; $('#timeDisp').textContent = '001.1.1';
   rackPlayhead(-1); prView.req(); songView.req();
@@ -161,7 +161,7 @@ function recOff(key) {
   const r = REC.get(key);
   if (!r) return;
   REC.delete(key);
-  if (Seq.playing && AC) { const d = (((recPos() - r.pos) % r.len) + r.len) % r.len; r.n.l = clamp(Math.round(d), 1, r.len); }
+  if (Seq.playing && AC) { const d = (((recPos() - r.pos) % r.len) + r.len) % r.len; r.n.l = clamp(Math.round(d), 1, r.len); markDirty(); }
   if (UI.view === 'rack') renderRack(); else prView.req();
 }
 
@@ -190,7 +190,10 @@ function afterProjectChange() {
   normalize(P);
   if (!P.patterns.some(p => p.id === UI.pat)) UI.pat = P.patterns[0].id;
   if (!P.channels.some(c => c.id === UI.sel)) UI.sel = P.channels[0] ? P.channels[0].id : null;
-  if (E) E.sync(P);
+  if (E) {
+    E.sync(P);
+    for (let i = 1; i < P.mixer.length; i++) if (!P.mixer[i].lane) resetLane(E.ins[i]);
+  }
   PR.drag = null; SV.drag = null; PR.sel.clear(); SV.sel = null; Seq.skip.clear();
   if (sheetOpen()) closeSheet();
   renderAll(); markDirty();
@@ -262,15 +265,20 @@ function openMenu() {
   const nameIn = h('input', { type: 'text', id: 'projName', value: P.name, maxlength: '60', 'aria-label': 'Song name' });
   nameIn.onchange = () => { const v = nameIn.value.trim().slice(0, 60); if (v && v !== P.name) { pushUndo(); P.name = v; markDirty(); } };
   const item = (icon, label, sub, fn) => h('button', { class: 'btn', onclick: fn }, h('span', { class: 'mi', html: icon }), h('span', {}, label, sub ? h('small', { text: sub }) : null));
-  const where = CLOUD.ready ? 'Autosaves to your account and this browser' : 'Autosaves in this browser';
+  const fileItem = item(ICON.save, 'Save project file', saveHint(), saveProjectFile);
+  fileItem.querySelector('small').id = 'saveHint';
   const extra = [];
   const inst = installOffer();
   if (inst) extra.push(item(ICON.install, inst.label, inst.sub, inst.fn));
   extra.push(item(ICON.midi, MIDI.on ? 'MIDI keyboard: on' : 'Connect a MIDI keyboard', MIDI.on ? midiStatus() : 'Plays and records the selected channel', () => midiConnect(true)));
   extra.push(item(document.fullscreenElement ? ICON.unfull : ICON.full, document.fullscreenElement ? 'Exit full screen' : 'Full screen', 'F11 works too on a PC', () => { closeSheet(); toggleFullscreen(); }));
   openSheet('DAWG Studio', h('div', { class: 'col' }, field('Song name', nameIn), h('div', { class: 'menu' },
+    item(ICON.wave, 'Performance pads', 'Play, record and map MIDI notes', openPads),
     item(ICON.wave, 'Export audio', UI.mode === 'song' && P.song.clips.length ? 'MP3 or WAV of the whole song' : 'MP3 or WAV of the selected pattern', exportAudio),
-    item(ICON.save, 'Save project file', where + '. A file keeps a copy with your samples.', saveProjectFile),
+    item(ICON.wave, 'Export stems', 'Aligned WAV files by channel · ZIP', stemSheet),
+    item(ICON.wave, 'Spectrum & automation', 'Master spectrum and insert controls', () => insertLab(0)),
+    fileItem,
+    item(ICON.copy, 'Mix versions', 'Save, restore or download alternate takes', openMixes),
     item(ICON.open, 'Open project file', '.dawg.json from this studio', () => { closeSheet(); $('#fileOpen').click(); }),
     item(ICON.copy, 'Copy project', 'As text, for backups or sharing', copyProject),
     item(ICON.paste, 'Paste project', 'Open text copied from DAWG', openPasteProject),
@@ -337,6 +345,7 @@ function typing(t) { return t && (t.tagName === 'INPUT' || t.tagName === 'SELECT
 function onKeyDown(e) {
   if (typing(e.target)) return;
   const k = e.key.toLowerCase(), mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+  if (e.key === 'F8' && !mod) { e.preventDefault(); if (pads) closeSheet(); else openPads(); return; }
   if (FKEYS[e.key] && !mod) { e.preventDefault(); closeSheet(); showView(FKEYS[e.key]); return; }
   if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
@@ -347,6 +356,9 @@ function onKeyDown(e) {
     if (UI.view === 'song' && songKey(e, k, mod)) { e.preventDefault(); return; }
   }
   if (mod || e.altKey) return;
+  if (pads && k.length === 1 && padKeys.includes(k)) {
+    e.preventDefault(); if (!e.repeat) pads.key(k); return;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
@@ -359,7 +371,7 @@ function onKeyDown(e) {
   if (k === '=') { UI.oct = Math.min(3, UI.oct + 1); toast('Keyboard octave: C' + (3 + UI.oct)); return; }
   if (k in KB) { const ch = selCh(); if (!ch) return; e.preventDefault(); noteOn('kb' + k, ch, clamp(48 + UI.oct * 12 + KB[k], 0, 127)); }
 }
-function onKeyUp(e) { const k = e.key.toLowerCase(); if (k in KB) noteOff('kb' + k); }
+function onKeyUp(e) { const k = e.key.toLowerCase(); if (pads) noteOff('padKey' + k); if (k in KB) noteOff('kb' + k); }
 
 /* ---------- startup ---------- */
 function onResize() {
@@ -439,7 +451,11 @@ function start(hot) {
   renderAll();
   UI.booted = true;
   requestAnimationFrame(frame);
-  loadSamplesLocal();
+  LOCAL.loading = true;
+  Promise.resolve(loadSamplesLocal()).finally(() => {
+    LOCAL.loading = false;
+    if (missingSamples() || LOCAL.edited) saveLocal();
+  });
   capsInit();
   extrasInit();
   const hotApi = window.claude && window.claude.hot;

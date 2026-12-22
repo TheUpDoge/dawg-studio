@@ -292,15 +292,19 @@ function playSampler(E, ch, p, vel, t, dur) {
   src.playbackRate.value = rate;
   src.connect(g); g.connect(vca);
   const pk = vel * P.gain, A = Math.max(0.002, P.attack), R = Math.max(0.01, P.release);
-  const off = clamp(P.start, 0, 0.95) * buf.duration, natural = (buf.duration - off) / rate;
-  src.start(t, off);
+  const off = P.start * buf.duration;
+  const span = (clamp(P.end, P.start + 0.001, 1) - P.start) * buf.duration;
+  const natural = span / rate;
+  src.start(t, off, span);
   if (P.mode === 'gate') {
     if (dur != null) return mkVoice(E, vca, [src], Math.min(adsrNote(g.gain, t, Math.min(dur, natural), A, 0.05, 1, R, pk), t + natural + 0.01));
     adsrStart(g.gain, t, A, 0.05, 1, pk);
     return mkVoice(E, vca, [src], null, tr => adsrRelease(g.gain, t, tr, A, 0.05, 1, R, pk));
   }
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(pk, t + A);
+  g.gain.linearRampToValueAtTime(pk, t + Math.min(A, natural / 2));
+  g.gain.setValueAtTime(pk, t + natural - Math.min(0.003, natural / 3));
+  g.gain.linearRampToValueAtTime(0, t + natural);
   return mkVoice(E, vca, [src], t + natural + 0.01);
 }
 
@@ -344,7 +348,7 @@ const INST = {
     par('sustain', 'Sustain', 0, 1, 0.7, { unit: '%' }), par('release', 'Release', 0.01, 5, 0.2, { unit: 's', log: true }),
     par('gain', 'Level', 0, 1, 0.5, { unit: '%' })] },
   sampler: { label: 'Sampler', root: 60, play: playSampler, params: [
-    par('tune', 'Tune', -24, 24, 0, { step: 1, unit: 'st', bi: true }), par('start', 'Start', 0, 0.95, 0, { unit: '%' }),
+    par('tune', 'Tune', -24, 24, 0, { step: 1, unit: 'st', bi: true }), par('start', 'Start', 0, 0.999, 0, { unit: '%' }), par('end', 'End', 0.001, 1, 1, { unit: '%' }),
     par('attack', 'Attack', 0.002, 2, 0.003, { unit: 's', log: true }), par('release', 'Release', 0.01, 3, 0.15, { unit: 's', log: true }),
     opt('mode', 'Mode', ['oneshot', 'gate'], 'oneshot'), opt('reverse', 'Reverse', ['off', 'on'], 'off'),
     par('gain', 'Level', 0, 1.5, 0.8, { unit: '%' })] }
@@ -419,8 +423,8 @@ class Engine {
   }
   mkInsert() {
     const c = this.ctx;
-    const n = { in: c.createGain(), lo: filt(c, 'lowshelf', 160), mid: filt(c, 'peaking', 1100, 0.8), hi: filt(c, 'highshelf', 6000), ws: c.createWaveShaper(), duck: c.createGain(), fader: c.createGain(), pan: mkPanner(c), rv: c.createGain(), dl: c.createGain(), an: null, dk: -1 };
-    n.in.connect(n.lo); n.lo.connect(n.mid); n.mid.connect(n.hi); n.hi.connect(n.ws); n.ws.connect(n.duck); n.duck.connect(n.fader); n.fader.connect(n.pan);
+    const n = { in: c.createGain(), lo: filt(c, 'lowshelf', 160), mid: filt(c, 'peaking', 1100, 0.8), hi: filt(c, 'highshelf', 6000), ws: c.createWaveShaper(), duck: c.createGain(), lane: c.createGain(), fader: c.createGain(), pan: mkPanner(c), rv: c.createGain(), dl: c.createGain(), an: null, dk: -1 };
+    n.in.connect(n.lo); n.lo.connect(n.mid); n.mid.connect(n.hi); n.hi.connect(n.ws); n.ws.connect(n.duck); n.duck.connect(n.lane); n.lane.connect(n.fader); n.fader.connect(n.pan);
     n.pan.connect(this.mIn); n.pan.connect(n.rv); n.rv.connect(this.rvIn); n.pan.connect(n.dl); n.dl.connect(this.dlIn);
     if (this.live) { n.an = c.createAnalyser(); n.an.fftSize = 512; n.pan.connect(n.an); }
     return n;
@@ -443,6 +447,7 @@ class Engine {
     const anySolo = this.P.mixer.some((x, j) => j > 0 && x.solo);
     this.set(n.fader.gain, !m.mute && (!anySolo || m.solo) ? m.vol : 0);
     if (n.pan.pan) this.set(n.pan.pan, m.pan);
+    this.set(n.mid.frequency, m.freq); this.set(n.mid.Q, m.q);
     this.set(n.lo.gain, m.lo); this.set(n.mid.gain, m.mid); this.set(n.hi.gain, m.hi);
     const dk = Math.round(m.drive * 20) / 20;
     if (n.dk !== dk) { n.dk = dk; n.ws.curve = dk > 0 ? this.curve(dk, false) : null; n.ws.oversample = dk > 0 ? '2x' : 'none'; }
@@ -545,6 +550,11 @@ function triggerNote(E, ch, p, v, t, dur) {
   return voice;
 }
 function scheduleStep(E, P, mode, patId, g, t, sd, skip) {
+  for (let i = 1; i < P.mixer.length; i++) {
+    const m = P.mixer[i];
+    const lane = (mode === 'song' && m.bars?.[Math.floor(g / 16)]) || m.lane;
+    if (lane || m.bars) E.ins[i].lane.gain.setTargetAtTime(lane ? lane[g % 16] : 1, t, 0.003);
+  }
   forEachNote(P, mode, patId, g, t, sd, skip, (ch, p, v, tt, dur) => triggerNote(E, ch, p, v, tt, dur));
 }
 // Every note that starts in step g, with its exact time and length: the one place timing

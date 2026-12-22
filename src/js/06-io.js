@@ -12,7 +12,44 @@ let DL = null, dlWait = null; // downloads capability (inside Claude)
 const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
 
 const uiState = () => ({ pat: UI.pat, sel: UI.sel, mode: UI.mode, view: UI.view, metro: UI.metro });
-function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify({ t: LOCAL.t, P, ui: uiState() })); } catch (e) {} }
+function missingSamples() {
+  return P.channels.some(c => c.sample && c.sample !== 'builtin:stab' && !SAMPLES.get(c.sample)?.b64);
+}
+function saveLocal() {
+  if (LOCAL.loading) return;
+  let warning = '';
+  try {
+    const data = JSON.stringify({ t: LOCAL.t, P, ui: uiState() });
+    const ids = JSON.stringify(P.channels.map(c => c.sample).filter(Boolean).sort());
+    if (missingSamples()) warning = 'Missing sample audio';
+    else if (ids === LOCAL.ids) localStorage.setItem(LS_KEY, data);
+    else {
+      // Keep the previous song playable if the second write hits quota.
+      const previous = localStorage.getItem(LS_SAMPLES);
+      saveSamples();
+      try { localStorage.setItem(LS_KEY, data); }
+      catch (e) {
+        if (previous === null) localStorage.removeItem(LS_SAMPLES);
+        else localStorage.setItem(LS_SAMPLES, previous);
+        throw e;
+      }
+      LOCAL.ids = ids;
+    }
+  } catch (e) { warning = 'Browser autosave failed'; }
+  const btn = $('#btnMenu');
+  btn.classList.toggle('save-warning', !!warning);
+  btn.title = warning || 'Menu';
+  btn.setAttribute('aria-label', warning ? 'Menu — ' + warning : 'Menu');
+  if (warning && warning !== LOCAL.warning)
+    toast(warning, { label: 'Save file', fn: saveProjectFile }, 8000);
+  LOCAL.warning = warning;
+  const hint = $('#saveHint');
+  if (hint) hint.textContent = saveHint();
+}
+function saveHint() {
+  return LOCAL.warning ? LOCAL.warning + '. Save a file now. Only loaded samples are included.'
+    : 'Browser autosave is on. A file keeps a copy with your samples.';
+}
 const saveLocalSoon = debounce(saveLocal, 400);
 function markDirty(uiOnly) {
   if (!uiOnly) { LOCAL.t = Date.now(); LOCAL.edited = true; cloudSaveSoon(); }
@@ -31,10 +68,9 @@ function decodeAudio(ab) {
   });
 }
 function saveSamples() {
-  const o = {}, used = new Set(P.channels.map(c => c.sample));
+  const o = Object.create(null), used = new Set(P.channels.map(c => c.sample));
   for (const [id, s] of SAMPLES) if (s.b64 && used.has(id)) o[id] = { name: s.name, b64: s.b64 };
-  try { localStorage.setItem(LS_SAMPLES, JSON.stringify(o)); }
-  catch (e) { toast('That sample is too big to autosave. Save the project file to keep it.', null, 4500); }
+  localStorage.setItem(LS_SAMPLES, JSON.stringify(o));
 }
 async function loadSamplesObj(obj) {
   if (!obj || typeof obj !== 'object') return;
@@ -54,9 +90,9 @@ async function loadSampleFile(f) {
     const id = 's_' + uid();
     SAMPLES.set(id, { name: f.name.slice(0, 60), b64, buffer: buf });
     pushUndo();
-    ch.sample = id;
+    ch.sample = id; ch.params.start = 0; ch.params.end = 1;
     if (ch.name === 'Sampler') ch.name = f.name.replace(/\.[^.]+$/, '').slice(0, 24) || 'Sampler';
-    saveSamples(); markDirty(); refreshChannelViews(); openChannel(ch);
+    markDirty(); refreshChannelViews(); openChannel(ch);
     blip(ch, ch.root, 0.8);
     toast('Loaded ' + f.name);
   } catch (e) { toast('Could not read that audio file'); }
@@ -89,20 +125,25 @@ async function offerFile(filename, data) {
 
 /* ---------- project files ---------- */
 function projectText() {
-  const samples = {};
+  const samples = Object.create(null);
   for (const ch of P.channels) { const s = SAMPLES.get(ch.sample); if (s && s.b64) samples[ch.sample] = { name: s.name, b64: s.b64 }; }
   return JSON.stringify({ format: 'dawg-studio-project', version: 1, project: P, samples });
 }
 async function saveProjectFile() { const r = await offerFile(slug(P.name) + '.dawg.json', projectText()); if (r === 'saved') toast('Project saved'); }
-async function importProjectText(txt, label) {
+async function importProjectText(txt, label, active = () => true) {
   let o;
   try { o = JSON.parse(txt); } catch (e) { toast('That is not a DAWG project file'); return false; }
+  const raw = o?.project || o;
+  if (!Array.isArray(raw?.channels) || !Array.isArray(raw.patterns)) {
+    toast('That is not a DAWG project file'); return false;
+  }
   let proj;
   try { proj = normalize(deep(o && o.project ? o.project : o)); } catch (e) { toast('That is not a DAWG project file'); return false; }
   await loadSamplesObj(o && o.samples);
+  if (!active()) return false;
   pushUndo(); stop();
   P = proj;
-  afterProjectChange(); saveSamples();
+  afterProjectChange();
   toast('Opened ' + (label || P.name), { label: 'Undo', fn: undo });
   return true;
 }
@@ -119,24 +160,120 @@ function openPasteProject() {
   setTimeout(() => ta.focus(), 60);
 }
 
+/* Mix versions: list only metadata, even when songs contain large samples.
+   The metadata and payload commit together or neither is saved. */
+function mixStore(mode, operation) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('dawg.studio.mixes', 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore('list', { autoIncrement: true });
+      req.result.createObjectStore('songs');
+    };
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('Storage busy'));
+    req.onsuccess = () => {
+      const db = req.result;
+      try {
+        const tx = db.transaction(['list', 'songs'], mode);
+        tx.onabort = () => reject(tx.error);
+        const result = operation(tx.objectStore('list'), tx.objectStore('songs'));
+        tx.oncomplete = () => resolve(result && result.result);
+      } catch (e) { reject(e); }
+      finally { db.close(); }
+    };
+  });
+}
+
+async function openMixes(saved = false) {
+  const name = h('input', { type: 'text', maxlength: 60, placeholder: P.name, 'aria-label': 'Version name' });
+  const list = h('div', { class: 'menu' });
+  const status = h('p', { class: 'note', role: 'status', text: 'Loading versions…' });
+  const save = h('button', { class: 'btn primary', text: 'Save new version', disabled: true });
+  const backup = h('button', { class: 'btn', text: 'Save project file', onclick: saveProjectFile });
+  openSheet('Mix versions', h('div', { class: 'col' }, field('Version name', name), save,
+    h('p', { class: 'note', text: 'Stored in this browser only. Clearing site data removes versions. Keep a project file for backup.' }),
+    backup, status, list));
+  const failure = 'Browser storage unavailable or full. Save a project file instead.';
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      if (missingSamples()) { status.textContent = 'Some samples are still loading or missing. Check the sampler and retry.'; return; }
+      const meta = { name: name.value.trim() || P.name, bpm: P.bpm, time: Date.now() };
+      const data = projectText();
+      await mixStore('readwrite', (index, songs) => {
+        const add = index.add(meta);
+        add.onsuccess = () => songs.add(data, add.result);
+      });
+      if (list.isConnected) openMixes(true);
+      else toast('Version saved');
+    } catch (e) { status.textContent = failure; }
+    finally { save.disabled = false; }
+  };
+  try {
+    const rows = [];
+    await mixStore('readonly', index => {
+      const req = index.openCursor(null, 'prev');
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (cur) { rows.push([cur.key, cur.value]); cur.continue(); }
+      };
+    });
+    if (!list.isConnected) return;
+    save.disabled = false;
+    status.textContent = saved === true ? 'Version saved.' : rows.length ? 'Choose a version to restore or download.' : 'No versions saved yet.';
+    for (const [id, meta] of rows) {
+      const detail = meta.bpm + ' BPM · ' + new Date(meta.time).toLocaleString();
+      list.append(h('button', { class: 'btn mix-entry', onclick: () => mixDetails(id, meta) },
+        h('span', {}, meta.name, h('small', { text: detail }))));
+    }
+  } catch (e) { status.textContent = failure; }
+}
+
+function mixDetails(id, meta) {
+  const note = h('p', { class: 'note', text: 'Restore replaces the current song. Use Undo to return to it.' });
+  const action = (label, fn) => h('button', { class: 'btn', text: label, onclick: async () => {
+    for (const b of body.querySelectorAll('button')) b.disabled = true;
+    try {
+      const data = await mixStore('readonly', (_, songs) => songs.get(id));
+      if (!data) throw new Error('Missing version');
+      if (body.isConnected) await fn(data);
+    } catch (e) { note.textContent = 'Could not read this version. Check browser storage.'; }
+    finally { for (const b of body.querySelectorAll('button')) b.disabled = false; }
+  } });
+  const body = h('div', { class: 'col' }, note,
+    action('Restore version', data => importProjectText(data, meta.name, () => body.isConnected)),
+    action('Download version', data => offerFile(slug(meta.name) + '.dawg.json', data)),
+    h('button', { class: 'btn', text: 'Back to versions', onclick: openMixes }));
+  openSheet(meta.name, body);
+}
+
 /* ---------- audio export ---------- */
 const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(u8) { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
-function zipStore(name, data) { // single-file .zip, stored (no compression)
-  const nm = new TextEncoder().encode(name), crc = crc32(data), sz = data.length;
-  const lh = new DataView(new ArrayBuffer(30));
-  lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
-  lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true); lh.setUint32(18, sz, true); lh.setUint32(22, sz, true);
-  lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
-  const cd = new DataView(new ArrayBuffer(46));
-  cd.setUint32(0, 0x02014b50, true); cd.setUint16(4, 20, true); cd.setUint16(6, 20, true); cd.setUint16(8, 0x0800, true); cd.setUint16(10, 0, true);
-  cd.setUint16(12, 0, true); cd.setUint16(14, 0x21, true); cd.setUint32(16, crc, true); cd.setUint32(20, sz, true); cd.setUint32(24, sz, true);
-  cd.setUint16(28, nm.length, true); cd.setUint16(30, 0, true); cd.setUint16(32, 0, true); cd.setUint16(34, 0, true); cd.setUint16(36, 0, true);
-  cd.setUint32(38, 0, true); cd.setUint32(42, 0, true);
+function zipStore(name, data) { return multiZip([{ name, data }]); }
+function multiZip(files) {
+  const local = [], directory = [];
+  let offset = 0, size = 0;
+  for (const { name, data, crc: checksum } of files) {
+    const nm = new TextEncoder().encode(name), crc = checksum ?? crc32(data), sz = data.size ?? data.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true); lh.setUint32(18, sz, true); lh.setUint32(22, sz, true);
+    lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
+    const cd = new DataView(new ArrayBuffer(46));
+    cd.setUint32(0, 0x02014b50, true); cd.setUint16(4, 20, true); cd.setUint16(6, 20, true); cd.setUint16(8, 0x0800, true); cd.setUint16(10, 0, true);
+    cd.setUint16(12, 0, true); cd.setUint16(14, 0x21, true); cd.setUint32(16, crc, true); cd.setUint32(20, sz, true); cd.setUint32(24, sz, true);
+    cd.setUint16(28, nm.length, true); cd.setUint16(30, 0, true); cd.setUint16(32, 0, true); cd.setUint16(34, 0, true); cd.setUint16(36, 0, true);
+    cd.setUint32(38, 0, true); cd.setUint32(42, offset, true);
+    local.push(lh, nm, data);
+    directory.push(cd, nm);
+    offset += 30 + nm.length + sz;
+    size += 46 + nm.length;
+  }
   const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true); end.setUint16(4, 0, true); end.setUint16(6, 0, true); end.setUint16(8, 1, true); end.setUint16(10, 1, true);
-  end.setUint32(12, 46 + nm.length, true); end.setUint32(16, 30 + nm.length + sz, true); end.setUint16(20, 0, true);
-  return new Blob([lh, nm, data, cd, nm, end], { type: 'application/zip' });
+  end.setUint32(0, 0x06054b50, true); end.setUint16(4, 0, true); end.setUint16(6, 0, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, offset, true); end.setUint16(20, 0, true);
+  return new Blob([...local, ...directory, end], { type: 'application/zip' });
 }
 let lamePromise = null;
 function loadLame() {
